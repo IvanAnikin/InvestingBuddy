@@ -762,6 +762,11 @@ Rollback: set the flag to `false`; reports and the obscurity block are as before
 listing's annual revenue pair is read from `data.sec.gov` companyconcept (at most three small reads per candidate, no key).
 Rollback: set it to `false`, and growth stays `unknown` as before.
 
+### Discovery recall and growth (V3.21.11, ADR-121)
+
+- `V3_DISCOVERY_RECALL_FOLLOWUP_ENABLED` (default `true`): one more model-recall call for a query whose answer named 1–7 matching companies.
+- Growth and the display of held names need no flag. No migration. Rollback: set the flag to `false`.
+
 ### LSE instrument list, coverage preference, report fixes (V3.21.10, ADR-120)
 
 - **LSE listing checks** read the exchange's monthly instrument list, `https://docs.londonstockexchange.com/reports/instruments/Instrument%20list.xlsx` (about 9 MB, once per process per day, parsed with the standard library). The old per-ticker `api.londonstockexchange.com` no longer resolves.

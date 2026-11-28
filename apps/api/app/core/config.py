@@ -1593,6 +1593,9 @@ class Settings(BaseSettings):
     # regime before the rest move behind (reorders, never shrinks). 0 = off. Names with
     # no electricity-layer hint are never moved.
     v3_discovery_diversity_max_per_cell: int = 2
+    # V3.21.11 (ADR-121): one more model-recall call per query whose answer named fewer
+    # than 8 matching companies, without the names already given.
+    v3_discovery_recall_followup_enabled: bool = True
     # V3.20 slice 8.1: enterprise value (dated market cap + filed net debt, same currency,
     # no FX) and EV/EBIT, EV per capacity unit (valuation_context section). No external
     # call: the market cap is the run's own analysis-time observation.

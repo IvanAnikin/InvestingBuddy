@@ -140,3 +140,50 @@ test.describe("Discovery — which source ran, and which source named each compa
     await expect(page.getByTestId("discovery-rejected-item")).toHaveCount(9);
   });
 });
+
+test.describe("Discovery — companies held back as recently researched (ADR-121)", () => {
+  test("a held company is shown with what was verified, the date and its report", async ({ page }) => {
+    const record = (name: string, ticker: string, growth: string, reportId: string | null) => ({
+      identity: { name, ticker, exchange: "US" },
+      constraint_results: [
+        { key: "size", status: "pass", hardness: "hard" },
+        { key: "growth", status: growth, hardness: "hard" },
+        { key: "coverage", status: "unknown", hardness: "soft" },
+      ],
+      novelty: { state: "held", last_researched_at: "2026-11-24T22:40:18Z", report_id: reportId },
+    });
+    await page.route(/market-discovery\/(thesis-)?runs\//, async (route) => {
+      const response = await route.fetch();
+      const body = await response.json().catch(() => null);
+      const dynamic = body?.universe_json?.dynamic;
+      if (!dynamic) return route.fulfill({ response });
+      dynamic.funnel = { ...dynamic.funnel, recently_researched: 2 };
+      dynamic.anti_convergence = {
+        novelty_held: [
+          record("OneSpan Inc.", "OSPN", "pass", "08d90ddd-e484-4748-83e7-97a851c3a10b"),
+          record("Open Check Co", "OPN", "unknown", null),
+        ],
+      };
+      return route.fulfill({ response, json: body });
+    });
+    await run(page, BIO);
+    const held = page.getByTestId("discovery-recently-researched");
+    await expect(held).toContainText("Researched recently (2)");
+    const items = held.getByTestId("discovery-recently-researched-item");
+    await expect(items.first()).toContainText(
+      "OneSpan Inc. (OSPN · US) — met every requirement · researched 2026-11-24",
+    );
+    await expect(items.first().getByRole("link", { name: "Open report" })).toHaveAttribute(
+      "href",
+      "/research/reports/08d90ddd-e484-4748-83e7-97a851c3a10b",
+    );
+    await expect(items.nth(1)).toContainText("not verified: growth");
+    await expect(items.nth(1).getByRole("link")).toHaveCount(0);
+    await expect(page.getByTestId("discovery-funnel")).toContainText(
+      "2 researched recently (listed apart)",
+    );
+    await expect(page.getByText("No candidate cleared the screen")).toHaveCount(0);
+    await expect(page.getByText("No new candidate: the companies that fit were researched recently.")).toBeVisible();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+});

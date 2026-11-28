@@ -394,6 +394,8 @@ export function funnelSteps(stage: DiscoveryDynamicStage | null | undefined): st
   // V3.20 — under a size mandate an unverified size is kept off the shortlist.
   if (typeof f.size_unverified === "number" && f.size_unverified > 0)
     steps.push(`${f.size_unverified} size unverified (listed apart)`);
+  if (typeof f.recently_researched === "number" && f.recently_researched > 0)
+    steps.push(`${f.recently_researched} researched recently (listed apart)`);
   return steps;
 }
 
