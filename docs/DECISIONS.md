@@ -11179,3 +11179,26 @@ No migration. Rollback: the two new flags; reverting the growth change restores 
   - net debt 559.5m.
 - LSE candidates pass the listing check again but remain `size_unverified` until web search returns, so a UK-only run can still return none.
 - No migration, no flag.
+
+
+## ADR-121: Model Recall Without "Omitted" Names, Growth From the Newest Period, Held Names Shown
+
+**Date:** 2026-11-28 · **Status:** Accepted (V3.21.11)
+**Trigger:** Run `daf17cee` ("US small-cap cybersecurity software companies …") returned 0 candidates.
+
+### Findings
+- **Recall.** 14 of 16 model-named companies carried "Omitted: market capitalisation above USD 2 billion". The prompt told the model to omit what it was unsure of, and it listed the omissions. Two names were real suggestions.
+- **Growth.** Rapid7 passed "growing" on a held annual pair (+1.9%, 2025). ADR-118 read the newest 10-Q only when nothing else had verified growth, so it did not apply to a company with held facts.
+- **Novelty gate.** Rapid7 and OneSpan were held back as recently researched, and shown only as one warning. The page said nothing had cleared the screen.
+- **Press leads.** "Lance operations suspended after cybersecurity incident" matched the segment and named a uranium miner. Every feed covers the electricity stack.
+
+### Decision
+1. The recall prompt forbids listing a company to say it was left out. A name whose reason starts "Omitted / Excluded / …" loses that reason and comes last. It stays a lead, because the model's size is not evidence (it "omitted" Rapid7).
+2. A query whose answer named 1–7 matching companies is asked **once** more, without the names already given. Only names from the model's own first answer go back, reduced to plain characters. Repeats are dropped. Flag `V3_DISCOVERY_RECALL_FOLLOWUP_ENABLED` (default on).
+3. When growth is requested, a US filer's newest revenue pair is read unless a hard check already failed. It supersedes revenue figures for an earlier year.
+4. A held name carries its current `report_id`. The run page lists held names under "Researched recently", with what was verified, the date and the report link, and the empty state says so. Funnel: `recently_researched`.
+5. Press leads run only for an intent with an electricity layer.
+6. "Size unverified" no longer claims the other requirements were met; they may be unverified too.
+
+### Consequences
+A "growing" thesis now excludes Rapid7. Up to one extra small model call per thin recall query, and up to three companyconcept reads per US candidate. No migration.

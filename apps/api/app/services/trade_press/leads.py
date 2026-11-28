@@ -5,11 +5,11 @@ platform already holds.
 
 WHEN
 ====
-``V3_PRESS_LEADS_ENABLED`` and the run's intent names a free-form segment
-(``segment_terms`` / ``segment_synonyms``, ADR-107) or an electricity layer
-(:func:`intent_layers`: the taxonomy anchors in the thesis, and the themes that are
-layers). The items are the last :data:`~app.services.trade_press.store.RECENT_DAYS` days'
-— filed under the intent's layers when it names any — whose title or summary contains a
+``V3_PRESS_LEADS_ENABLED`` and the run's intent names an electricity layer
+(:func:`intent_layers`: the taxonomy anchors in the thesis and its segment terms, and the
+themes that are layers; ADR-121 — the feeds cover nothing else). The items are the last
+:data:`~app.services.trade_press.store.RECENT_DAYS` days' under the intent's layers, whose
+title or summary contains a
 segment term or synonym as whole words (with no terms, every item in the layers).
 
 WHAT IS SENT OUT
@@ -234,7 +234,10 @@ async def press_leads(
         return result
     terms = intent_terms(intent)
     layers = intent_layers(intent)
-    if not terms and not layers:
+    if not layers:
+        # ADR-121 — every feed covers the electricity stack. Outside it an item that
+        # prints a segment term names the wrong company: "Lance operations suspended
+        # after cybersecurity incident" names a uranium miner, not a security vendor.
         return result
     from app.services.trade_press.store import RECENT_DAYS, recent_items
 

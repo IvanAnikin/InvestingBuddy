@@ -169,6 +169,37 @@ def growth_from_revenue_pair(
     )
 
 
+_YEAR_RE = re.compile(r"(?:19|20)\d{2}")
+
+
+def _last_year(period: str | None) -> int | None:
+    years = _YEAR_RE.findall(str(period or ""))
+    return int(years[-1]) if years else None
+
+
+def newest_revenue_growth(
+    newest: Sequence[GrowthObservation], others: Sequence[GrowthObservation],
+) -> list[GrowthObservation]:
+    """``newest`` (the filer's own newest revenue pair) first, without older revenue growth.
+
+    ADR-121. An older revenue figure — organic, reported or a pair — whose period ends in
+    an earlier year is superseded: "growing" is a statement about now. A figure for the
+    same year stays (the filer's pair wins a tie by order), and so does one with no
+    readable year and any other measure (production, capacity).
+    """
+    if not newest:
+        return list(others)
+    year = _last_year(newest[0].period)
+    revenue = ("organic_revenue_growth", "reported_revenue_growth", "revenue_pair")
+
+    def superseded(o: GrowthObservation) -> bool:
+        theirs = _last_year(o.period)
+        return (o.metric in revenue and year is not None and theirs is not None
+                and theirs < year)
+
+    return [*newest, *(o for o in others if not superseded(o))]
+
+
 def classify_growth(
     observations: Iterable[GrowthObservation],
 ) -> tuple[str, GrowthObservation | None, str]:

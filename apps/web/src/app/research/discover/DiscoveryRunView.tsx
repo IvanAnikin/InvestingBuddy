@@ -534,10 +534,14 @@ export default function DiscoveryRunView({
         !candidatesError && (
           <Surface className="p-8 text-center">
             <p className="text-sm text-[color:var(--ib-ink-2)]">
-              No candidate cleared the screen for this description.
+              {run.universe_json?.dynamic?.anti_convergence?.novelty_held?.length
+                ? "No new candidate: the companies that fit were researched recently."
+                : "No candidate cleared the screen for this description."}
             </p>
             <p className="mt-1 text-sm text-[color:var(--ib-ink-3)]">
-              Try a broader region or sector, or describe the theme differently.
+              {run.universe_json?.dynamic?.anti_convergence?.novelty_held?.length
+                ? "They are listed above under Researched recently."
+                : "Try a broader region or sector, or describe the theme differently."}
             </p>
           </Surface>
         )}

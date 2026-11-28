@@ -144,6 +144,7 @@ Council opakovaně píše „margin compression“. Q3 provozní marže ale mezi
   - **B4** — data o elektřině se ukazují jen firmám z elektroenergetiky;
   - **B6** — „under-followed“ se čte jako měkká preference, ověřená zatím není;
   - čistý dluh z nejnovějšího 10-Q. U Rapid7 ke 30. 9. 2026: 559,5 M; z dluhu 895,2 M je 598,9 M splatných do roka.
+- **Oprava k B5:** ve V3.21.9 platila jen pro firmy bez uložených faktů. Rapid7 prošel v běhu `daf17cee` znovu jako „rostoucí“ (+1,9 %). Opraveno ve V3.21.11 (ADR-121).
 - Otevřené zůstávají B7–B11.
 
 ## 8. Co funguje dobře

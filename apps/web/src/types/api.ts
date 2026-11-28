@@ -1002,7 +1002,22 @@ export interface DiscoveryDynamicStage {
   also_surfaced?: DiscoveryCandidateRecord[];
   /** V3.20 — under a numeric size mandate, names whose size could not be verified. */
   size_unverified?: DiscoveryCandidateRecord[];
+  /** V3.20 — present only when the novelty gate or the diversity quota acted. */
+  anti_convergence?: {
+    novelty_held?: DiscoveryHeldRecord[];
+  } | null;
 }
+
+/** A name held back because it was researched recently and nothing changed since. */
+export type DiscoveryHeldRecord = DiscoveryCandidateRecord & {
+  novelty?: {
+    state?: string;
+    last_researched_at?: string | null;
+    rule?: string | null;
+    /** The company's current report (ADR-121; absent on older runs). */
+    report_id?: string | null;
+  } | null;
+};
 
 export interface ResearchFreshness {
   status: "legacy" | "v3_current" | "v3_stale";

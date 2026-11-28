@@ -398,7 +398,7 @@ async def growth_from_held_facts(session: Any, company_id: Any) -> list[cons.Gro
 
 
 async def _sec_growth(identity: IdentityOutcome, *, cfg: Any, fetcher: Any) -> list[Any]:
-    """A US filer's annual revenue growth from its own XBRL when nothing else verified it."""
+    """A US filer's newest revenue growth (10-Q year to date, else annual) from its XBRL."""
     row = identity.directory_listing or {}
     if row.get("directory") != "sec" or not _sec_growth_enabled(cfg):
         return []
@@ -523,8 +523,12 @@ async def evaluate(
     growth = list(screening.growth) if screening else []
     if session is not None and identity.company_id:
         growth.extend(await growth_from_held_facts(session, identity.company_id))
-    if intent.growth is not None and not any(g.verified for g in growth):
-        growth.extend(await _sec_growth(identity, cfg=cfg, fetcher=fx_fetcher))
+    if intent.growth is not None and not any(
+            r.hardness == HARD and r.status == cons.FAIL for r in results):
+        # ADR-121 — asked even when something else verified growth: a held annual pair
+        # ("+1.9% (2025)") must not stand for a company whose newest 10-Q shows a decline.
+        growth = cons.newest_revenue_growth(
+            await _sec_growth(identity, cfg=cfg, fetcher=fx_fetcher), growth)
     results.append(cons.verify_growth(intent.growth, growth))
     if intent.profitability is not None:
         results.append(
@@ -1042,7 +1046,7 @@ async def run_dynamic_stage(
                        stage.candidates, run_id)
     if stage.size_unverified:
         stage.warnings.append(
-            f"{len(stage.size_unverified)} issuer(s) met the other requirements but their "
+            f"{len(stage.size_unverified)} issuer(s) failed no requirement but their "
             "market cap could not be verified, so they are listed as size unverified and "
             "not shortlisted: "
             + ", ".join(f"{r.identity.exchange}:{r.identity.ticker}"
@@ -1078,6 +1082,8 @@ async def run_dynamic_stage(
     }
     if mandate:
         stage.funnel["size_unverified"] = len(stage.size_unverified)
+    if stage.novelty_held:
+        stage.funnel["recently_researched"] = len(stage.novelty_held)
     if press_leads:
         stage.funnel["press_leads"] = len(press_leads)
     if web_on:
@@ -1137,6 +1143,20 @@ def _record_cell(record: CandidateRecord) -> dict[str, str] | None:
                           regime=record.identity.listing_country)
 
 
+async def _current_report_id(session: Any, company_id: Any) -> str | None:
+    """The company's current structured report, or None. Never raises."""
+    if company_id is None:
+        return None
+    from app.services.current_research_resolver import resolve_current_research_report
+
+    try:
+        async with session.begin_nested():
+            report = await resolve_current_research_report(session, company_id)
+    except Exception:  # noqa: BLE001 - a link is optional, the hold stands without it
+        return None
+    return str(report.id) if report is not None else None
+
+
 async def _novelty_gate(
     session: Any, stage: StageResult, included: list[CandidateRecord], cfg: Any,
     plan_date: Any,
@@ -1172,6 +1192,10 @@ async def _novelty_gate(
                                         window_days=window)
             if key:
                 stage.novelty_decisions[key] = decision
+            if decision["state"] == "held":
+                # ADR-121 — the report the hold refers to, so a reader can open it.
+                decision["report_id"] = await _current_report_id(
+                    session, row.company_id if row is not None else None)
             (stage.novelty_held if decision["state"] == "held" else kept).append(record)
     except Exception:  # noqa: BLE001 - the gate never costs the run its candidates
         logger.warning("discovery novelty gate failed")

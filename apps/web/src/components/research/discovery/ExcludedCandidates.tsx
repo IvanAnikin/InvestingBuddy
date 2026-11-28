@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { DiscoveryCandidateRecord, DiscoveryDynamicStage } from "@/types/api";
 import {
   exclusionReason,
@@ -23,6 +24,14 @@ import { alsoSurfacedReason, surfaceMode } from "./webEvidenceView";
  * better than eight that do not, and the reader should see the difference.
  * When nothing was returned, both lists are open: they ARE the answer.
  */
+/** What was verified and what was not, in one line — from the stored results only. */
+function heldChecks(record: DiscoveryCandidateRecord): string {
+  const open = record.constraint_results
+    .filter((r) => r.hardness === "hard" && r.status === "unknown")
+    .map((r) => r.key);
+  return open.length ? `not verified: ${open.join(", ")}` : "met every requirement";
+}
+
 function sizeBasis(record: DiscoveryCandidateRecord): string | null {
   const size = record.constraint_results.find((r) => r.key === "size");
   return size?.basis || null;
@@ -36,6 +45,7 @@ export default function ExcludedCandidates({ stage }: { stage: DiscoveryDynamicS
   const banner = webSearchBanner(stage.web);
   const alsoSurfaced = stage.also_surfaced ?? [];
   const sizeUnverified = stage.size_unverified ?? [];
+  const held = stage.anti_convergence?.novelty_held ?? [];
   const sources = leadSourceLines(stage);
   const nothingReturned = stage.funnel?.returned === 0;
   return (
@@ -70,6 +80,47 @@ export default function ExcludedCandidates({ stage }: { stage: DiscoveryDynamicS
           registry and companies already on this platform were screened.
         </p>
       )}
+      {held.length > 0 && (
+        <div
+          className="rounded-md border border-[color:var(--ib-line)] px-3 py-2 text-xs text-[color:var(--ib-ink-3)]"
+          data-testid="discovery-recently-researched"
+        >
+          <p className="text-[color:var(--ib-ink-2)]">
+            Researched recently ({held.length}) — not put forward again
+          </p>
+          <p className="mt-1">
+            Found by this run, but already researched and with no change event since.
+          </p>
+          <ul className="mt-2 space-y-1">
+            {held.map((record, i) => (
+              <li key={i} className="ib-breakable" data-testid="discovery-recently-researched-item">
+                <span className="text-[color:var(--ib-ink-2)]">
+                  {record.identity.name ?? record.identity.ticker}
+                </span>{" "}
+                {record.identity.ticker && (
+                  <span className="font-mono">
+                    ({[record.identity.ticker, record.identity.exchange].filter(Boolean).join(" · ")})
+                  </span>
+                )}{" "}
+                — {heldChecks(record)}
+                {record.novelty?.last_researched_at &&
+                  ` · researched ${record.novelty.last_researched_at.slice(0, 10)}`}
+                {record.novelty?.report_id && (
+                  <>
+                    {" · "}
+                    <Link
+                      href={`/research/reports/${record.novelty.report_id}`}
+                      className="underline underline-offset-4 hover:text-[color:var(--ib-ink-2)]"
+                    >
+                      Open report
+                    </Link>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {alsoSurfaced.length > 0 && (
         <details className="text-xs text-[color:var(--ib-ink-3)]" data-testid="discovery-also-surfaced">
           <summary className="cursor-pointer underline decoration-dotted underline-offset-4 hover:text-[color:var(--ib-ink-2)]">
@@ -98,7 +149,8 @@ export default function ExcludedCandidates({ stage }: { stage: DiscoveryDynamicS
           </summary>
           <p className="mt-2">
             No official market capitalisation could be read for these, so whether they are
-            below the size ceiling is unknown. They met every other requirement checked.
+            below the size ceiling is unknown. They failed no requirement; others may be
+            unverified too.
           </p>
           <ul className="mt-2 space-y-1">
             {sizeUnverified.map((record, i) => (

@@ -71,8 +71,21 @@ COMPANY_LEAD_SYSTEM_PROMPT = (
     "brief. `why`: one sentence, the words that page uses.\n"
     "- Prefer smaller and less-covered companies over household names when the brief asks "
     "for smaller companies; include every good match you find, not only famous ones.\n"
+    "- Every company in the list must match the WHOLE brief, its size included. Never list "
+    "a company to say that it does not match, is too large or was left out: leave it out "
+    "of the JSON silently.\n"
     "- Do not invent anything. An empty list is an acceptable answer."
 )
+
+#: ADR-121 (run daf17cee): 14 of 16 named companies carried "Omitted: market
+#: capitalisation above USD 2 billion" — the model listing what it left OUT. Such a name
+#: is not a suggestion. It stays a lead (the model's size is not evidence: it "omitted"
+#: one company that is inside the mandate) but comes last, without that reason.
+_OMITTED_RE = re.compile(
+    r"^\s*(?:omitted|excluded|not\s+included|left\s+out|skipped|does\s+not\s+match)\b", re.I)
+#: The follow-up names what is already known, so the model spends its answer elsewhere.
+MAX_FOLLOWUP_NAMES = 30
+_NAME_UNSAFE_RE = re.compile(r"[^\w\s.&'\-]+")
 
 _THEME_WORDS: dict[str, str] = {
     "luxury_goods": "luxury goods (fashion and leather goods, jewellery, watches, eyewear, "
@@ -319,6 +332,30 @@ def _clean_url(value: Any) -> str | None:
     return text.split("#", 1)[0]
 
 
+def is_omitted(lead: CompanyLead) -> bool:
+    """True when the model named this company only to say it was left out."""
+    return bool(lead.why and _OMITTED_RE.match(lead.why))
+
+
+def followup_query(query: LeadQuery, leads: list[CompanyLead]) -> LeadQuery:
+    """The same brief once more, without the companies the model already named.
+
+    Only names from the model's OWN first answer are sent back, reduced to plain
+    characters; nothing the platform or the user holds leaves with them.
+    """
+    names: list[str] = []
+    for lead in leads:
+        name = " ".join(_NAME_UNSAFE_RE.sub(" ", lead.name).split())[:60]
+        if name and name not in names:
+            names.append(name)
+    listed = "; ".join(names[:MAX_FOLLOWUP_NAMES])
+    return LeadQuery(
+        text=(query.text + " Already known, do not name them again: " + listed + ". Name "
+              "other companies that match the whole brief, including little-known ones."),
+        focus=query.focus, geography=query.geography,
+    )
+
+
 async def discover_leads(
     intent: DiscoveryIntent,
     *,
@@ -368,15 +405,21 @@ async def discover_leads(
         except Exception as exc:  # noqa: BLE001 - one failed query costs its leads only
             return query, None, type(exc).__name__
 
-    answers = await asyncio.gather(*(_one(q) for q in queries))
-    for query, answer, error in answers:
+    omitted: list[CompanyLead] = []
+    named_keys: set[Any] = set()
+
+    def _take(query: LeadQuery, answer: Any, error: str | None, *, followup: bool
+              ) -> list[CompanyLead]:
+        """Record one answer; returns every lead it named (also the omitted ones)."""
         record: dict[str, Any] = {"query": query.text, "focus": query.focus,
                                   "geography": query.geography}
+        if followup:
+            record["followup"] = True
         if error or answer is None:
             record["status"] = "failed"
             record["error"] = error or "no answer"
             result.queries.append(record)
-            continue
+            return []
         leads, warnings = parse_company_leads(
             answer["text"], query=query, provider=answer["provider"], task_id=answer["task_id"]
         )
@@ -386,10 +429,40 @@ async def discover_leads(
             opened_urls=answer["opened_urls"][:20],
             warnings=warnings + answer["warnings"],
         )
+        fresh: list[CompanyLead] = []
+        for lead in leads:
+            # A follow-up may repeat a name; one answer is one lead.
+            keys = {("t", lead.ticker, (lead.exchange_raw or "").lower())
+                    if lead.ticker else None, ("n", lead.name.casefold())} - {None}
+            if followup and keys & named_keys:
+                continue
+            named_keys.update(keys)
+            fresh.append(lead)
+        leads = fresh
+        left_out = [x for x in leads if is_omitted(x)]
+        if left_out:
+            record["omitted_by_model"] = len(left_out)
         result.queries.append(record)
         result.consumption.append(answer["consumption"])
-        result.leads.extend(leads)
-    result.leads = result.leads[:limit]
+        result.leads.extend(x for x in leads if not is_omitted(x))
+        for lead in left_out:
+            lead.why = None
+        omitted.extend(left_out)
+        return leads
+
+    answers = await asyncio.gather(*(_one(q) for q in queries))
+    followups: list[LeadQuery] = []
+    for query, answer, error in answers:
+        before = len(result.leads)
+        named = _take(query, answer, error, followup=False)
+        # A thin answer (few companies that match, or a list of what was left out) is
+        # asked once more; an empty answer is an answer and is not.
+        if named and len(result.leads) - before < COMPANIES_PER_QUERY:
+            followups.append(followup_query(query, named))
+    if followups and getattr(cfg, "v3_discovery_recall_followup_enabled", False):
+        for query, answer, error in await asyncio.gather(*(_one(q) for q in followups)):
+            _take(query, answer, error, followup=True)
+    result.leads = [*result.leads, *omitted][:limit]
     return result
 
 
