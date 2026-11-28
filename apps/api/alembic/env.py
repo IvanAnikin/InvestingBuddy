@@ -8,6 +8,7 @@ import app.models  # noqa: F401
 from alembic import context
 from app.core.config import settings
 from app.db.base import Base
+from app.db.session import connect_args_for
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url)
@@ -37,7 +38,9 @@ def do_run_migrations(connection):
 
 
 async def run_async_migrations() -> None:
-    engine = create_async_engine(settings.database_url)
+    # ADR-122 — the same dead-connection limits as the application's engine.
+    engine = create_async_engine(
+        settings.database_url, connect_args=connect_args_for(settings.database_url))
     async with engine.connect() as connection:
         await connection.run_sync(do_run_migrations)
     await engine.dispose()

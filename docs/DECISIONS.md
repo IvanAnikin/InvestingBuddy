@@ -11202,3 +11202,31 @@ No migration. Rollback: the two new flags; reverting the growth change restores 
 
 ### Consequences
 A "growing" thesis now excludes Rapid7. Up to one extra small model call per thin recall query, and up to three companyconcept reads per US candidate. No migration.
+
+
+## ADR-122: A Dead Database Connection Fails in Seconds
+
+**Date:** 2026-11-28 · **Status:** Accepted (V3.21.12)
+**Trigger:** After the deploy of #417 the run `d2160774` sat in `pending` for 15 minutes. The job worker's claim query waited on a dead socket from 20:03:37 to 20:19:31 UTC and failed with `could not receive data from server: Connection timed out`. The log holds the same error on 2026-11-25, also about 16 minutes after a deploy.
+
+### Findings
+- The engine set no socket limits and no pool check. About 16 minutes is the Linux default for giving up on unacknowledged TCP data (`tcp_retries2` = 15).
+- The worker loop already recovers once the error arrives; only the wait was the problem.
+- Why the socket died after the container swap is not established.
+
+### Decision
+1. The application engine and Alembic set libpq's socket limits for psycopg URLs: `tcp_user_timeout` 30 s, keepalives (30 s idle, 10 s interval, 3 probes), `connect_timeout` 10 s. A value in `DATABASE_URL` wins.
+2. `pool_pre_ping` is on, so a pooled connection that died while idle is replaced rather than failing a request. On its own it would hang on the same socket.
+3. No statement timeout: a legitimate long query keeps running, because the server's kernel answers the keepalives.
+
+### Measured
+PostgreSQL 16 and Linux containers, packets to the database dropped with iptables:
+
+| Case | Before | After |
+|---|---|---|
+| Pooled connection, next query | still hanging after 150 s (also with `pool_pre_ping` alone) | error after 40 s, next query works |
+| Query in flight | still hanging after 150 s | error after 38 s, next query works |
+| Legitimate 100 s query | not measured | completes |
+
+### Consequences
+One extra round trip when a pooled connection is checked out. No migration, no flag.

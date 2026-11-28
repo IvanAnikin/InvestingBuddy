@@ -762,6 +762,10 @@ Rollback: set the flag to `false`; reports and the obscurity block are as before
 listing's annual revenue pair is read from `data.sec.gov` companyconcept (at most three small reads per candidate, no key).
 Rollback: set it to `false`, and growth stays `unknown` as before.
 
+### Database connections (V3.21.12, ADR-122)
+
+The API and Alembic set `tcp_user_timeout` (30 s), keepalives and `connect_timeout` (10 s) on psycopg connections, and the API checks a pooled connection before use. Override any of them in `DATABASE_URL`'s query string. Before this, a job could stay `pending` for about 16 minutes after a deploy (`v3_worker_loop_error type=OperationalError … Connection timed out`).
+
 ### Discovery recall and growth (V3.21.11, ADR-121)
 
 - `V3_DISCOVERY_RECALL_FOLLOWUP_ENABLED` (default `true`): one more model-recall call for a query whose answer named 1–7 matching companies.
