@@ -237,6 +237,9 @@ class ReportInputs:
     #: V3.20 slice 8.5 — debt ladder, dilution, contract balances
     #: (``financial_depth_step.financial_depth_section``); ``None`` leaves the report unchanged.
     financial_depth: Mapping[str, Any] | None = None
+    #: ADR-123 — the newest quarter and year to date against a year earlier, and trailing
+    #: twelve months (``valuation.trailing``); ``None`` leaves the report unchanged.
+    latest_period: Mapping[str, Any] | None = None
 
 
 
@@ -916,6 +919,9 @@ def assemble(inputs: ReportInputs) -> dict[str, Any]:
         # Only when something was tagged, so every other report is byte-identical.
         depth = next(s for s in sections if s["key"] == "financial_capacity")
         depth["financial_depth"] = dict(inputs.financial_depth)
+    if inputs.latest_period:
+        capacity = next(s for s in sections if s["key"] == "financial_capacity")
+        capacity["latest_period"] = dict(inputs.latest_period)
     if inputs.earnings_track_record:
         # Only when the block is on, so every other report is byte-identical.
         capacity = next(s for s in sections if s["key"] == "financial_capacity")
@@ -1222,6 +1228,7 @@ def validate_sentence(
     from app.services import commercial_claims, material_events, safety_terms
     from app.services.knowledge_state import asserts_issuer_non_disclosure
     from app.services.playbooks import applicability
+    from app.services.quantifier_check import unsupported_dominance
 
     labels = _labels_in(sentence)
     if not labels:
@@ -1236,6 +1243,9 @@ def validate_sentence(
     if safety_terms.scan_value(body, path="editor") or _EDITOR_FORBIDDEN_RE.search(body):
         return False, "prohibited_language"
     cited_text = " ".join(str(findings_by_label[label]["statement"]) for label in labels)
+    if unsupported_dominance(body, cited_text):
+        # ADR-123: "government payers dominate" over findings stating a third of revenue.
+        return False, "dominance_not_supported_by_cited_shares"
     if asserts_issuer_non_disclosure(body) or (
         _NON_DISCLOSURE_RE.search(body) and not _NON_DISCLOSURE_RE.search(cited_text)
     ):
@@ -1289,7 +1299,7 @@ async def edit(report: dict[str, Any], client: Any) -> dict[str, Any]:
         "the findings given, each identified by a label like [F3].\n"
         "RULES:\n"
         "1. Every sentence MUST end with the label(s) of the finding(s) it rests on, "
-        "e.g. 'Copper dominates the company's sales [F4].'\n"
+        "e.g. 'Copper is the largest of the company's products [F4].'\n"
         "2. State NO figures — no digits, no numbers in words, no years, no percentages. "
         "The reader follows the label to the finding for the figure.\n"
         "3. Never characterise the shares or their price: no rating, recommendation, "
@@ -1300,6 +1310,10 @@ async def edit(report: dict[str, Any], client: Any) -> dict[str, Any]:
         "CEO or CFO departure, fraud, restatement or enforcement action as fact unless "
         "the finding you cite rests on a company filing, a regulator or established "
         "press; a finding marked UNVETTED WEB SOURCE ONLY never supports one.\n"
+        "4d. Claim dominance ('dominates', 'most of', 'the majority') only where a cited "
+        "finding states a share above half.\n"
+        "4e. Where a finding gives the newest quarter or year to date and it differs in "
+        "direction from the full year, say so: the newest period is the current state.\n"
         "4b. A finding marked GUIDANCE, TARGET, FORECAST or ESTIMATE is not a reported "
         "result: say whose expectation it is, never that it happened.\n"
         + (

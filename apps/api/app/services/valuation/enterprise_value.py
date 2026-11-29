@@ -71,12 +71,36 @@ def _refused(reason: str, detail: str) -> dict[str, Any]:
     return {"state": REFUSED, "value": None, "reason": reason, "detail": detail}
 
 
+def _ev_to_ebit(
+    key: str, ev: Decimal | None, ebit: Mapping[str, Any] | None, currency: str | None,
+) -> dict[str, Any]:
+    if ev is None:
+        return {"key": key, **_refused("no_ev", "EV was not computed")}
+    if not ebit or ebit.get("value") is None:
+        return {"key": key, "state": NOT_AVAILABLE, "value": None,
+                "reason": "no annual operating profit held as a fact"}
+    if ebit.get("currency") != currency:
+        return {"key": key, **_refused(
+            "currency_mismatch", f"EBIT in {ebit.get('currency')}, EV in {currency}")}
+    e = Decimal(str(ebit["value"]))
+    if e <= 0:
+        return {"key": key, "state": NOT_MEANINGFUL, "value": None,
+                "reason": "operating profit is zero or negative",
+                "ebit": _money(e), "period": ebit.get("period")}
+    return {"key": key, "state": COMPUTED, "value": float(round(ev / e, 2)), "unit": "x",
+            "ebit": _money(e), "period": ebit.get("period"), "filed": ebit.get("filed"),
+            "source_url": ebit.get("source_url"),
+            "formula": "enterprise_value / operating_profit"
+            + (f" ({ebit['formula']})" if ebit.get("formula") else "")}
+
+
 def enterprise_value_block(
     *,
     market_cap: Mapping[str, Any] | None,
     balance: Mapping[str, Any] | None,
     ebit: Mapping[str, Any] | None = None,
     capacity: Sequence[Mapping[str, Any]] = (),
+    trailing_ebit: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The block (pure). Inputs are already absolute amounts with their provenance.
 
@@ -135,27 +159,11 @@ def enterprise_value_block(
 
     multiples: list[dict[str, Any]] = []
     # EV / EBIT
-    if ev is None:
-        multiples.append({"key": "ev_to_ebit", **_refused("no_ev", "EV was not computed")})
-    elif not ebit or ebit.get("value") is None:
-        multiples.append({"key": "ev_to_ebit", "state": NOT_AVAILABLE, "value": None,
-                          "reason": "no annual operating profit held as a fact"})
-    elif ebit.get("currency") != mc_ccy:
-        multiples.append({"key": "ev_to_ebit", **_refused(
-            "currency_mismatch", f"EBIT in {ebit.get('currency')}, EV in {mc_ccy}")})
-    else:
-        e = Decimal(str(ebit["value"]))
-        if e <= 0:
-            multiples.append({"key": "ev_to_ebit", "state": NOT_MEANINGFUL, "value": None,
-                              "reason": "operating profit is zero or negative",
-                              "ebit": _money(e), "period": ebit.get("period")})
-        else:
-            multiples.append({"key": "ev_to_ebit", "state": COMPUTED,
-                              "value": float(round(ev / e, 2)), "unit": "x",
-                              "ebit": _money(e), "period": ebit.get("period"),
-                              "filed": ebit.get("filed"),
-                              "source_url": ebit.get("source_url"),
-                              "formula": "enterprise_value / operating_profit"})
+    multiples.append(_ev_to_ebit("ev_to_ebit", ev, ebit, mc_ccy))
+    if trailing_ebit is not None:
+        # ADR-123 — beside the fiscal-year multiple, never instead of it: the peer median
+        # it is compared with is built on fiscal years.
+        multiples.append(_ev_to_ebit("ev_to_ebit_ttm", ev, trailing_ebit, mc_ccy))
     # EV / capacity unit — one per unit, never summed across units.
     seen_units: set[str] = set()
     for reading in capacity:

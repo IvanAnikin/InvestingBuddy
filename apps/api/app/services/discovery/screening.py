@@ -292,6 +292,20 @@ _INDIRECT = re.compile(
 )
 
 
+#: "Tactile Systems Technology, Inc. (“we,” “us,” …) is a …" splits after "Inc.", leaving
+#: the parenthesis or the bare verb at the front (ADR-123).
+_LEADING_PARENTHESIS = re.compile(r"^\([^()]{0,160}\)\s*")
+_LEADING_VERB = re.compile(
+    r"^(?:is|are|was|has|have|provides?|develops?|designs?|manufactures?|operates?|sells?|"
+    r"markets?|offers?|produces?|focuses)\b")
+
+
+def readable_clause(clause: str) -> str:
+    """A clause as a reader sees it; nothing of its meaning changes."""
+    text = _LEADING_PARENTHESIS.sub("", (clause or "").strip())
+    return f"The company {text}" if _LEADING_VERB.match(text) else text
+
+
 def exposures_from_text(
     text: str, terms: dict[str, re.Pattern[str]], *, source_url: str | None,
     source_tier: str | None, verified: bool,
@@ -316,7 +330,8 @@ def exposures_from_text(
             # An affirmative mention outranks a denial elsewhere (V3.18.14's rule).
             if existing is None or existing.exposure == EXPOSURE_DENIED:
                 found[term] = ExposureObservation(
-                    term, kind, clause.strip()[:300], source_url, source_tier, verified
+                    term, kind, readable_clause(clause)[:300], source_url, source_tier,
+                    verified,
                 )
     return list(found.values())
 

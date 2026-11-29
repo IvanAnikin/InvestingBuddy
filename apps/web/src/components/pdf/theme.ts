@@ -63,8 +63,8 @@ export const s = StyleSheet.create({
     letterSpacing: 1.3,
     textTransform: "uppercase",
     color: C.ink3,
-    marginTop: 14,
-    marginBottom: 6,
+    marginTop: 10,
+    marginBottom: 5,
   },
   card: {
     backgroundColor: C.surface,
@@ -81,7 +81,10 @@ export const s = StyleSheet.create({
     position: "absolute",
     left: 36,
     right: 36,
-    bottom: 18,
+    // `top`, not `bottom`: react-pdf never draws a block bottom-positioned inside the
+    // page padding of a wrapping page.
+    top: 806,
+    lineHeight: 1,
     flexDirection: "row",
     justifyContent: "space-between",
     fontSize: 6.5,

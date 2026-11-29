@@ -718,8 +718,12 @@ class DeepSeekModelProvider:
         max_tokens: int = 1200,
         timeout: int = 40,
         json_mode: bool = False,
+        thinking: bool | None = None,
     ) -> ModelResponse:
         """One completion.
+
+        ``thinking`` (ADR-123): ``None`` keeps the model's default (reasoning on, counted
+        against ``max_tokens``); ``False`` switches the reasoning off.
 
         ``json_mode`` was supported by the transport from the day it was written and
         forwarded by nobody, so every V3 agent asked for JSON in prompt wording while the
@@ -735,6 +739,7 @@ class DeepSeekModelProvider:
             temperature=self.temperature,
             timeout=timeout,
             json_mode=json_mode,
+            **({} if thinking is None else {"thinking": thinking}),
         )
         self._calls += 1
         self._prompt_tokens += int(response.prompt_tokens or 0)

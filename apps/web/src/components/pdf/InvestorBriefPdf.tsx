@@ -25,24 +25,25 @@ function KpiTile({ k, width }: { k: Kpi; width: number }) {
 }
 
 function Items({ title, items, dot, empty }: { title: string; items: BriefItem[]; dot: string; empty: string }) {
+  const row = (it: BriefItem, i: number) => (
+    <View key={i} style={{ flexDirection: "row", marginBottom: 6 }} wrap={false}>
+      <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: dot, marginTop: 4, marginRight: 6 }} />
+      {/* A fixed width, not flex: react-pdf measures a flexed text column before
+          the page break and overlaps its lines on the next page. */}
+      <View style={{ width: CONTENT_W - 10 }}>
+        <Text style={s.body}>{it.text}</Text>
+        {it.meta ? <Text style={[s.small, { marginTop: 1 }]}>{it.meta}</Text> : null}
+      </View>
+    </View>
+  );
   return (
     <View style={{ width: CONTENT_W }}>
-      <Text style={s.h2}>{title}</Text>
-      {items.length === 0 ? (
-        <Text style={s.small}>{empty}</Text>
-      ) : (
-        items.map((it, i) => (
-          <View key={i} style={{ flexDirection: "row", marginBottom: 6 }} wrap={false}>
-            <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: dot, marginTop: 4, marginRight: 6 }} />
-            {/* A fixed width, not flex: react-pdf measures a flexed text column before
-                the page break and overlaps its lines on the next page. */}
-            <View style={{ width: CONTENT_W - 10 }}>
-              <Text style={s.body}>{it.text}</Text>
-              {it.meta ? <Text style={[s.small, { marginTop: 1 }]}>{it.meta}</Text> : null}
-            </View>
-          </View>
-        ))
-      )}
+      {/* The heading and its first item never part: no heading at the foot of a page. */}
+      <View wrap={false}>
+        <Text style={s.h2}>{title}</Text>
+        {items.length === 0 ? <Text style={s.small}>{empty}</Text> : row(items[0], 0)}
+      </View>
+      {items.slice(1).map((it, i) => row(it, i + 1))}
     </View>
   );
 }
@@ -68,6 +69,11 @@ export default function InvestorBriefPdf({ brief, generatedAt }: { brief: Invest
   return (
     <Document title={`${brief.name} — investor brief`} author="InvestingBuddy" subject="Investor brief" creator="InvestingBuddy">
       <Page size="A4" style={s.page}>
+        {/* First: react-pdf drops a fixed block that follows the flowing content. */}
+        <View style={s.footer} fixed>
+          <Text>{`InvestingBuddy · ${brief.name} · generated ${day(generatedAt)}`}</Text>
+          <Text render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} />
+        </View>
         {/* Header */}
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
           <View style={{ flex: 1 }}>
@@ -105,7 +111,7 @@ export default function InvestorBriefPdf({ brief, generatedAt }: { brief: Invest
           <PriceChart
             points={brief.price.points}
             width={CONTENT_W - 20}
-            height={150}
+            height={112}
             emptyText={brief.price.unavailable ?? "No price series available"}
           />
         </ChartCard>
@@ -127,6 +133,12 @@ export default function InvestorBriefPdf({ brief, generatedAt }: { brief: Invest
               </View>
               {brief.financials.unavailable ? <Text style={[s.small, { marginTop: 2 }]}>{brief.financials.unavailable}</Text> : null}
             </ChartCard>
+            {brief.latestPeriod ? (
+              <View style={[s.card, { marginTop: 6 }]} wrap={false}>
+                <Text style={[s.eyebrow, { color: C.ink2 }]}>Newest quarter</Text>
+                <Text style={[s.body, { marginTop: 5, color: C.ink }]}>{brief.latestPeriod}</Text>
+              </View>
+            ) : null}
           </View>
           <View style={[s.card, { width: half, marginTop: 4 }]}>
             <Text style={[s.eyebrow, { color: C.ink2 }]}>Investment summary</Text>
@@ -174,7 +186,7 @@ export default function InvestorBriefPdf({ brief, generatedAt }: { brief: Invest
 
         <View wrap={false}>
           <Text style={s.h2}>Verdict and confidence</Text>
-          <Text style={s.body}>{brief.verdict ?? "No verdict was computed for this report."}</Text>
+          <Text style={s.body}>{brief.verdict ?? "No verdict was reached in this report."}</Text>
           {brief.confidence ? <Text style={[s.small, { marginTop: 3 }]}>{brief.confidence}</Text> : null}
         </View>
 
@@ -193,15 +205,10 @@ export default function InvestorBriefPdf({ brief, generatedAt }: { brief: Invest
           <Text style={[s.small, { marginTop: 4 }]}>
             {`Statements cite findings by label (F1, F2…); the full report ${brief.reportId} holds every citation. Market data retrieved ${day(generatedAt)}.`}
           </Text>
-        </View>
-
-        <View style={[s.card, { marginTop: 10, backgroundColor: C.surfaceRaised }]} wrap={false}>
-          <Text style={[s.small, { color: C.ink2 }]}>{brief.disclaimer}</Text>
-        </View>
-
-        <View style={s.footer} fixed>
-          <Text>{`InvestingBuddy · ${brief.name} · generated ${day(generatedAt)}`}</Text>
-          <Text render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} />
+          {/* Inside the sources block, so it is never a page of its own. */}
+          <View style={[s.card, { marginTop: 10, backgroundColor: C.surfaceRaised }]}>
+            <Text style={[s.small, { color: C.ink2 }]}>{brief.disclaimer}</Text>
+          </View>
         </View>
       </Page>
     </Document>

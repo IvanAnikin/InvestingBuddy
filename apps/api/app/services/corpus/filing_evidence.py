@@ -1164,6 +1164,7 @@ async def ensure_core_filings(
     cfg: "Settings",
     provider: Any = None,
     sixk_selector: Any = None,
+    exhibit_index: Any = None,
 ) -> dict[str, Any]:
     """Put the subject's LATEST annual report and quarterly report into the corpus.
 
@@ -1257,7 +1258,73 @@ async def ensure_core_filings(
             "filing_date": str(getattr(event, "filing_date", "") or "") or None,
             **result.to_dict(),
         }
+    results = await _ensure_results_8k(
+        session, company=company, cfg=cfg, events=events,
+        cik=getattr(listed, "cik", None), out=out, exhibit_index=exhibit_index,
+    )
+    if results is not None:
+        out["results"] = results
     return out
+
+
+#: An earnings release belongs to the newest periodic report when it was filed no more
+#: than this many days before it; an older one reports an earlier period.
+RESULTS_RELEASE_LEAD_DAYS = 45
+
+
+async def _ensure_results_8k(
+    session: Any, *, company: Any, cfg: "Settings", events: list[Any], cik: Any,
+    out: dict[str, Any], exhibit_index: Any = None,
+) -> dict[str, Any] | None:
+    """ADR-123 — the newest earnings release (8-K Item 2.02, exhibit 99.1), or ``None``
+    when none belongs to the newest periodic report.
+
+    Guidance, adjusted figures and product news are in the release, not in the 10-Q:
+    Tactile's FY2026 revenue range was nowhere in a report that had read both periodic
+    filings. The exhibit is named first, so a held cover page never stands for it.
+    Never raises.
+    """
+    from app.services.sources import sec_filing_documents as sfd
+
+    if not (
+        getattr(cfg, "v3_results_release_enabled", False)
+        and getattr(cfg, "primary_document_sec_body_enabled", False)
+    ):
+        return None
+    newest = max(
+        (d for d in (filing_date_of((out.get(s) or {}).get("filing_date"))
+                     for s in ("annual", "quarterly")) if d is not None),
+        default=None,
+    )
+    event = next(
+        (e for e in events
+         if sfd.is_results_release_8k(
+             str(getattr(e, "form_type", "") or ""), getattr(e, "item_numbers", None))),
+        None,
+    )
+    filed = filing_date_of(getattr(event, "filing_date", None)) if event is not None else None
+    if filed is None or newest is None or (newest - filed).days > RESULTS_RELEASE_LEAD_DAYS:
+        return None
+    form = str(getattr(event, "form_type", "") or "8-K")
+    record: dict[str, Any] = {"form": form, "filing_date": filed.isoformat()}
+    accession = sfd.normalize_accession(getattr(event, "accession_number", None))
+    padded = sfd.normalize_cik(cik)
+    try:
+        entries = await (exhibit_index or sfd.fetch_filing_index_page)(
+            padded, accession, cfg=cfg)
+        exhibit = sfd.select_results_exhibit(entries)
+    except Exception as exc:  # noqa: BLE001 - the release costs its slot only
+        return {**record, "state": STATE_UNAVAILABLE,
+                "reason": f"exhibit index unreadable ({type(exc).__name__})"}
+    name = str((exhibit or {}).get("name") or "").strip()
+    if not name:
+        return {**record, "state": STATE_UNAVAILABLE, "reason": "no_press_release_exhibit"}
+    result = await ensure_filing_corpus_evidence(
+        session, company_id=getattr(company, "id", None), cik=cik,
+        accession=getattr(event, "accession_number", None), form=form, cfg=cfg,
+        document_name=name, filing_date=filed,
+    )
+    return {**record, "document": name, **result.to_dict()}
 
 
 def _report_period_of(event: Any, events: list[Any], *, results_title: str | None = None) -> Any:

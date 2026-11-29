@@ -78,7 +78,7 @@ async def test_growth_is_a_verified_t1_revenue_pair() -> None:
     assert obs.growth_pct == 25.0
     assert obs.source_tier == "T1_primary_filing"
     assert obs.source_url.endswith("/us-gaap/Revenues.json")
-    assert len(fetch.seen) == 2  # stops at the first concept with a pair
+    assert len(fetch.seen) == 3  # every concept: the newest period wins (ADR-123)
 
 
 async def test_no_cik_no_pair_or_a_lapsed_filer_is_none() -> None:

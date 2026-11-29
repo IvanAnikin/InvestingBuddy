@@ -399,7 +399,8 @@ def document_inventory(v3: Mapping[str, Any]) -> list[HeldDocument]:
     statements' own documents, and the publication dates of cited issuer documents."""
     out: list[HeldDocument] = []
     filings = _mapping(v3.get("core_filings"))
-    for slot, kind in (("annual", "annual_report"), ("quarterly", "interim_report")):
+    for slot, kind in (("annual", "annual_report"), ("quarterly", "interim_report"),
+                       ("results", "results_release")):
         entry = _mapping(filings.get(slot))
         published = as_date(entry.get("filing_date"))
         if published and entry.get("state") == "ready":

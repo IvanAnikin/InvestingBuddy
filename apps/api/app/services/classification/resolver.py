@@ -187,10 +187,12 @@ _TEXT_TO_INDUSTRY: tuple[tuple[tuple[str, ...], str], ...] = (
 #: playbook and asserts nothing narrower — so losing this would have been a real
 #: reduction in coverage rather than a tightening.
 _TEXT_TO_SECTOR: tuple[tuple[tuple[str, ...], str], ...] = (
-    (("computer", "software", "semiconductor", "electronic", "internet",
-      "data processing", "communications equipment", "instruments"), "Technology"),
+    # Healthcare first (ADR-123): SEC SIC 3841 "Surgical & Medical Instruments" contains
+    # "instruments", and a medical device maker was classified as Technology.
     (("pharmaceutical", "biological", "medicinal", "medical", "health",
       "surgical", "diagnostic", "hospital"), "Healthcare"),
+    (("computer", "software", "semiconductor", "electronic", "internet",
+      "data processing", "communications equipment", "instruments"), "Technology"),
     (("bank", "insurance", "financial", "credit", "securities", "investment",
       "savings", "brokers"), "Financials"),
     (("crude petroleum", "natural gas", "oil", "petroleum", "coal", "mining",

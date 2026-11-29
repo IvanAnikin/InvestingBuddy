@@ -143,6 +143,8 @@ class GrowthObservation:
     source_tier: str | None
     verified: bool
     note: str | None = None
+    #: ADR-123 — the newest single quarter's change beside a year-to-date pair.
+    latest_quarter_pct: float | None = None
 
     def __post_init__(self) -> None:
         if self.metric not in GROWTH_METRICS:
@@ -228,6 +230,8 @@ def classify_growth(
         )
     label = chosen.metric.replace("_", " ")
     period = f" ({chosen.period})" if chosen.period else ""
+    if chosen.latest_quarter_pct is not None:
+        period += f"; newest quarter {chosen.latest_quarter_pct:+.1f}%"
     if chosen.growth_pct > 0:
         return GROWTH_ESTABLISHED, chosen, f"{label} {chosen.growth_pct:+.1f}%{period}"
     if chosen.growth_pct < 0:

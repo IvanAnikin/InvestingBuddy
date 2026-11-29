@@ -76,9 +76,15 @@ async def test_omitted_names_come_last_and_a_second_round_asks_for_others(monkey
     assert found.queries[0]["omitted_by_model"] == 2 and found.queries[1]["followup"] is True
 
 
-async def test_a_full_or_an_empty_answer_is_not_asked_again(monkeypatch) -> None:
-    full = _Transport([_company(f"Company {i}", f"AA{i}") for i in range(8)])
-    assert len((await _recall(monkeypatch, full)).leads) == 8 and len(full.asked) == 1
+async def test_a_full_answer_under_a_ceiling_is_asked_for_smaller_ones(monkeypatch) -> None:
+    # ADR-123: six of eight names in run 6d562eca were above the ceiling.
+    full = _Transport([_company(f"Company {i}", f"AA{i}") for i in range(8)],
+                      [_company("Smaller Co", "SML")])
+    assert len((await _recall(monkeypatch, full)).leads) == 9 and len(full.asked) == 2
+    assert "much smaller" in full.asked[1]
+
+
+async def test_an_empty_answer_is_not_asked_again(monkeypatch) -> None:
     empty = _Transport([])
     assert (await _recall(monkeypatch, empty)).leads == [] and len(empty.asked) == 1
 
