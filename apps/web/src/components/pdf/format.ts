@@ -70,7 +70,11 @@ export function niceTicks(min: number, max: number, count = 4): number[] {
   const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((st) => st >= raw) ?? 10 * mag;
   const start = Math.floor(min / step) * step;
   const ticks: number[] = [];
-  for (let t = start; t <= max + step * 0.5; t += step) ticks.push(Number(t.toPrecision(12)));
+  // The last tick is never below the largest value: a bar must not leave the chart.
+  for (let t = start; ; t += step) {
+    ticks.push(Number(t.toPrecision(12)));
+    if (t >= max - step * 1e-9) break;
+  }
   return ticks;
 }
 

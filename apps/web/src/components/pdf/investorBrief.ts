@@ -11,6 +11,7 @@ import type {
   ProfessionalFinding,
   ProfessionalResearch,
 } from "@/components/research/v3Research";
+import { latestPeriodSentence } from "@/components/research/latestPeriod";
 import { clip, day, growthPct, money, pct, price } from "./format";
 import type { FinancialBar, PricePoint } from "./charts";
 
@@ -33,6 +34,8 @@ export type InvestorBrief = {
   financials: { rows: FinancialBar[]; caption: string; unavailable: string | null };
   thesis: string | null;
   summary: string[];
+  /** The newest quarter against a year earlier, as filed; null when not read. */
+  latestPeriod: string | null;
   strengths: BriefItem[];
   catalysts: BriefItem[];
   risks: BriefItem[];
@@ -104,6 +107,17 @@ const METHOD_WORDS: Record<string, string> = {
   public_float_floor: "public float (floor)",
 };
 
+/** The chair's reading (shown on the report page as "Chair verdict"), when one was reached. */
+function chairVerdict(report: Report): string | null {
+  const chair = rec(rec(rec(report.source_summary_json)?.v3_research)?.chair);
+  const label = str(chair?.label);
+  if (!chair || !label) return null;
+  const words = (t: string) => t.replace(/_/g, " ");
+  const setup = str(chair.fundamental_setup);
+  const basis = chair.deterministic_fallback === true ? " (ledger arithmetic, no model synthesis)" : "";
+  return `Chair verdict: ${words(label)}${setup ? ` · ${words(setup)}` : ""}${basis}. A research state, not a recommendation.`;
+}
+
 export function buildInvestorBrief(
   report: Report,
   research: ProfessionalResearch,
@@ -167,6 +181,17 @@ export function buildInvestorBrief(
       tone: latest.net_income >= 0 ? "positive" : "negative",
     });
   }
+  const latestPeriod = domain(research, "financial_capacity")?.latestPeriod ?? null;
+  const quarterRow = (k: string) => latestPeriod?.quarter.find((r) => r.key === k) ?? null;
+  const q = quarterRow("revenue");
+  if (q && latestPeriod) {
+    kpis.push({
+      label: "Revenue (newest quarter)",
+      value: money(q.value, latestPeriod.currency, 1),
+      sub: [`to ${day(q.periodEnd)}`, q.changePct !== null && `${pct(q.changePct)} YoY`].filter(Boolean).join(" · "),
+      tone: q.changePct === null ? null : q.changePct >= 0 ? "positive" : "negative",
+    });
+  }
   const v = research.verdict;
   if (v) {
     kpis.push({
@@ -215,7 +240,17 @@ export function buildInvestorBrief(
   const change = research.sections.find((s) => s.kind === "change");
 
   const catalystLabels = change && change.kind === "change" ? change.catalystLabels : [];
-  let catalysts = catalystLabels.map((l) => labels.get(l)).filter((f): f is ProfessionalFinding => !!f).map((f) => item(f));
+  // What may move the company first; "the newest filing was published on …" last.
+  const CATALYST_ORDER = ["upcoming_catalysts", "growth_pipeline", "recent_external_developments"];
+  const rank = (f: ProfessionalFinding) => {
+    const i = CATALYST_ORDER.indexOf(f.questionKey ?? "");
+    return i < 0 ? CATALYST_ORDER.length : i;
+  };
+  let catalysts = catalystLabels
+    .map((l) => labels.get(l))
+    .filter((f): f is ProfessionalFinding => !!f)
+    .sort((a, b) => rank(a) - rank(b))
+    .map((f) => item(f));
   if (catalysts.length === 0) {
     const growth = domain(research, "growth_and_catalysts")?.findings ?? [];
     const positive = growth.filter((f) => f.direction === "supportive" || f.direction === "positive");
@@ -266,11 +301,12 @@ export function buildInvestorBrief(
     financials: finPart,
     thesis: fit?.thesis?.text ?? null,
     summary,
+    latestPeriod: latestPeriod ? latestPeriodSentence(latestPeriod) : null,
     strengths: strengths.slice(0, 4),
     catalysts: catalysts.slice(0, 4),
     risks: risks.slice(0, 4),
     openQuestions,
-    verdict: v ? `${v.recommendation}${v.meaning ? ` — ${v.meaning}` : ""}` : null,
+    verdict: v ? `${v.recommendation}${v.meaning ? ` — ${v.meaning}` : ""}` : chairVerdict(report),
     confidence,
     sizeFit: fit?.sizeFit?.note ?? null,
     sources: [...sources].slice(0, 8),

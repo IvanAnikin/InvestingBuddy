@@ -232,6 +232,25 @@ async def sec_balance(company: Any) -> dict[str, Any] | None:
         return None
 
 
+def trailing_ebit(
+    latest_period: Mapping[str, Any] | None, ebit: Mapping[str, Any] | None,
+) -> dict[str, Any] | None:
+    """ADR-123 — trailing-twelve-month operating profit, only when its fiscal-year part is
+    the operating profit the report already holds (a filer can tag segment profit under
+    the same concept). ``None`` otherwise."""
+    from app.services.pipeline.latest_period_step import trailing_of
+
+    row = trailing_of(dict(latest_period) if latest_period else None, "operating_profit")
+    if row is None or not ebit or ebit.get("currency") != "USD":
+        return None
+    annual, tagged = float(ebit["value"]), float(row["fiscal_year_value"])
+    if abs(annual - tagged) > max(1.0, abs(annual) * 0.005):
+        return None
+    return {"value": absolute(row["value"], None), "currency": "USD",
+            "period": row["period"], "filed": row["filed"],
+            "source_url": (latest_period or {}).get("source_url"), "formula": row["formula"]}
+
+
 def market_cap_from(observation: Any) -> dict[str, Any] | None:
     """The observation in its native currency (USD when it was a USD figure)."""
     if observation is None:
@@ -252,6 +271,7 @@ def market_cap_from(observation: Any) -> dict[str, Any] | None:
 async def enterprise_value_section(
     session: Any, company: Any, *, cfg: Any, observation: Any = None,
     real_asset: Mapping[str, Any] | None = None,
+    latest_period: Mapping[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     if not getattr(cfg, "v3_enterprise_value_enabled", False):
         return None
@@ -271,7 +291,8 @@ async def enterprise_value_section(
         if market_cap is None and balance is None:
             return None
         return enterprise_value_block(market_cap=market_cap, balance=balance, ebit=ebit,
-                                      capacity=capacity)
+                                      capacity=capacity,
+                                      trailing_ebit=trailing_ebit(latest_period, ebit))
     except Exception:  # noqa: BLE001 - an additive block never costs the report
         logger.warning("enterprise value block failed")
         return None

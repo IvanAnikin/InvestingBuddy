@@ -197,7 +197,7 @@ def _slot_failures(
 ) -> list[dict[str, Any]]:
     """Core documents the pre-run acquisition held but could not make searchable."""
     out: list[dict[str, Any]] = []
-    for slot in ("annual", "quarterly"):
+    for slot in ("annual", "quarterly", "results"):
         item = (core_filings or {}).get(slot)
         if not isinstance(item, Mapping) or not item.get("form"):
             continue

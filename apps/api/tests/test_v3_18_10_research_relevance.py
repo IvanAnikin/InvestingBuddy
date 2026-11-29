@@ -218,7 +218,7 @@ class TestTheBudgetKeepsTheFigures:
     def test_a_questions_own_figures_survive_a_corpus_that_fills_the_budget(self) -> None:
         """The exact live shape: chunks first by acquisition order, statements after."""
         chunks = [
-            _ev(f"ev:c:{i}", "search_company_corpus", "prose " * 300) for i in range(12)
+            _ev(f"ev:c:{i}", "search_company_corpus", "prose " * 300) for i in range(20)
         ]
         lines = [
             _ev(f"secfin:SCCO:FY2025:{name}", "get_sec_statements",
@@ -234,7 +234,7 @@ class TestTheBudgetKeepsTheFigures:
 
     def test_a_trimmed_tool_is_named_and_absence_about_it_is_forbidden(self) -> None:
         chunks = [
-            _ev(f"ev:c:{i}", "search_company_corpus", "prose " * 300) for i in range(12)
+            _ev(f"ev:c:{i}", "search_company_corpus", "prose " * 300) for i in range(20)
         ]
         _system, user = _build_prompt(_question(), chunks, "financial_analyst")
         assert "search_company_corpus" in user
@@ -243,7 +243,7 @@ class TestTheBudgetKeepsTheFigures:
     def test_a_trimmed_id_is_not_an_allowed_citation(self) -> None:
         """A citation to evidence the model never read is the fabrication rule 1 forbids."""
         chunks = [
-            _ev(f"ev:c:{i}", "search_company_corpus", "prose " * 300) for i in range(12)
+            _ev(f"ev:c:{i}", "search_company_corpus", "prose " * 300) for i in range(20)
         ]
         _system, user = _build_prompt(_question(), chunks, "financial_analyst")
         allowed = user.split("ALLOWED CITATION IDS")[1].split("=== BEGIN EVIDENCE")[0]

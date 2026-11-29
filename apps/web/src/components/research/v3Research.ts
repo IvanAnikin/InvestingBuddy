@@ -58,6 +58,7 @@ import { type ResearchVerdictBlock, readResearchVerdictBlock } from "./researchV
 import { type ValuationRangeBlock, readValuationRangeBlock } from "./valuationRange";
 import { type SelfCritiqueBlock, readSelfCritiqueBlock } from "./selfCritique";
 import { type TranslatedCitation, readTranslatedCitations } from "./translatedCitations";
+import { type LatestPeriodBlock, readLatestPeriodBlock } from "./latestPeriod";
 import { type FinancialDepthBlock, readFinancialDepthBlock } from "./financialDepth";
 import { type ObscurityBlock, readObscurityBlock } from "./obscurity";
 import {
@@ -553,6 +554,7 @@ export type DomainSection = SectionHead & {
   /** V3.20 slice 8.5 (financial_capacity): debt maturity ladder, diluted shares, contract
       balances from SEC XBRL. Null when off / nothing tagged, and on older reports. */
   financialDepth: FinancialDepthBlock | null;
+  latestPeriod: LatestPeriodBlock | null;
 };
 
 /** Refers to findings by label; it never restates them. */
@@ -1183,6 +1185,7 @@ function readDomainSection(
     precedentTransactions: readPrecedentTransactionsBlock(r.precedent_transactions),
     marketImplied: readMarketImpliedBlock(r.market_implied),
     financialDepth: readFinancialDepthBlock(r.financial_depth),
+    latestPeriod: readLatestPeriodBlock(r.latest_period),
   };
 }
 

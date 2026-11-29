@@ -11230,3 +11230,41 @@ PostgreSQL 16 and Linux containers, packets to the database dropped with iptable
 
 ### Consequences
 One extra round trip when a pooled connection is checked out. No migration, no flag.
+
+
+## ADR-123: The Newest Period, Filings That Are Read, and Words That Agree With Figures
+
+**Date:** 2026-11-29 · **Status:** Accepted (V3.21.13)
+**Trigger:** Validation of run `6d562eca` ("US small-cap medical device companies with growing revenue") and report `22ae2d91` (Tactile, TCMD) against SEC filings.
+
+### Findings
+- **Growth.** Inogen passed on sales revenue for six months (+5.6%). Its 10-Q of 2026-11-09 gives nine-month total revenue +2.8% and the newest quarter −2.4%. The read stopped at the first XBRL concept holding any pair.
+- **Recall.** Eight names were suggested and six were above the USD 2bn ceiling. The second round runs only for a thin answer.
+- **Cut-off answers.** 16 of 19 specialist replies hit the 1,800-token ceiling, which counts the model's reasoning. Each was asked again for at most two findings.
+- **Unread filings.** The 10-K (751 chunks) and 10-Q (174 chunks) were held. 18 gaps were "located, not read", among them the dismissed False Claims Act suits, the covenants, the nine-month cash flow and the buybacks. The report did not say that quarterly operating profit fell 12.5%.
+- **Guidance.** FY2026 guidance is in the earnings release (8-K Item 2.02, exhibit 99.1), which the core filings step did not read.
+- **Mixed periods.** EV used the September 2026 balance sheet with fiscal 2025 EBIT and cash flow.
+- **Wording.** "Government payers dominate" stood over shares of 24% and 9%.
+- **Sector.** SIC 3841 "Surgical & Medical Instruments" became Technology through the word "instruments".
+- **PDF.** The tallest bar left the chart, a heading stood alone at a page end, the disclaimer took a page, the footer was never drawn, and the PDF said "no verdict" where the page showed the chair's.
+
+### Decision
+1. Growth reads every revenue concept: the newest period wins, and at one period the larger total. The newest quarter is stated beside a year-to-date figure. It is shown, not a hard check.
+2. Under a size ceiling the recall query is asked once more for smaller companies.
+3. Healthcare words are matched before Technology words. The result stays a `T6` estimate and still selects no specialist playbook.
+4. The specialist ceiling is 5,000 tokens. A cut-off reply is asked again in full with reasoning off, where the provider supports it. The evidence budget is 28,000 characters and a re-read runs three queries.
+5. The core filings step also reads the newest earnings release, named by its exhibit, when filed no more than 45 days before the newest periodic report. Flag `V3_RESULTS_RELEASE_ENABLED`.
+6. **Held reading** (`pipeline/held_reading.py`): after the investigation, at most ten write-ups over passages of the held filings. Eight fixed subjects, then questions with open gaps. The same citation, subject and period checks apply. Flag `V3_HELD_READING_ENABLED`.
+7. **Newest period block** (`valuation/trailing.py`): newest quarter and year to date beside a year earlier, and trailing twelve months, from XBRL. The trailing EV/EBIT stands beside the fiscal-year one (peer medians are fiscal-year). Implied growth uses trailing free cash flow. Either is refused when the tagged fiscal-year part is not the held figure. Flag `V3_LATEST_PERIOD_ENABLED`.
+8. A statement that claims dominance over shares summing below half loses the claim or states the sum. The editor may claim dominance only where a cited finding supports it.
+9. PDF: a chart's top tick is at or above the data; a heading keeps its first item; sources and disclaimer stay together; the footer is drawn; the chair's reading stands in for an absent research verdict; possible catalysts precede "a filing was published".
+
+### Not changed
+- A research report still says "Required section absent: self_critique" in the V2 completeness block.
+- The same customer may appear more than once in the counterparty map.
+- A catalyst whose date has passed is not removed.
+
+### Consequences
+- Up to ten more model calls and up to five minutes per report; two more SEC reads.
+- One extra recall call per query under a size ceiling, and always three companyconcept reads per US candidate.
+- No migration. The three flags default to on.

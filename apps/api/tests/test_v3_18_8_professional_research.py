@@ -541,7 +541,7 @@ class TestTheSecondLiveSccoRun:
     def test_grouped_citations_are_citations(self) -> None:
         """All sixteen editor sentences were rejected 'cites_no_finding': the model
         grouped its labels as [F1, F2]."""
-        labels = {"F1": {"statement": "a"}, "F2": {"statement": "b"}}
+        labels = {"F1": {"statement": "Copper was 77% of sales."}, "F2": {"statement": "b"}}
         for sentence in ("Copper dominates the company's sales by far [F1, F2].",
                          "Copper dominates the company's sales by far [F1; F2].",
                          "Copper dominates the company's sales by far (F1)."):

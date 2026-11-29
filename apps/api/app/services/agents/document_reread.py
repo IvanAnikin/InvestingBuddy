@@ -76,7 +76,7 @@ EXTRACTION_STATUSES: frozenset[str] = frozenset(
 
 #: Queries one question's re-read may run in one round. The per-question task budget
 #: still binds; this is the re-read's own ceiling inside it.
-MAX_REREAD_QUERIES = 2
+MAX_REREAD_QUERIES = 3
 #: Hits one re-read query may add to a question's evidence.
 MAX_REREAD_ITEMS = 4
 #: How far after (and before) a metric's name a figure must sit for the text to CARRY it.

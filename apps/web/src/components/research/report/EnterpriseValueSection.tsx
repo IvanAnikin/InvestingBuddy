@@ -10,7 +10,8 @@ const muted = "text-xs leading-relaxed text-[color:var(--ib-ink-3)]";
 const cell = "px-2 py-1 align-top";
 
 const LABELS: Record<string, string> = {
-  ev_to_ebit: "EV / EBIT",
+  ev_to_ebit: "EV / EBIT (fiscal year)",
+  ev_to_ebit_ttm: "EV / EBIT (trailing 12 months)",
   ev_per_capacity_unit: "EV per capacity unit",
   ev_to_backlog: "EV / order backlog",
 };

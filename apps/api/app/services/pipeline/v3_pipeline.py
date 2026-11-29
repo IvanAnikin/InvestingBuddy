@@ -148,6 +148,8 @@ class V3ResearchOutcome:
     corpus_index: dict[str, int] = field(default_factory=dict)
     #: Whether the latest annual and quarterly reports were secured into the corpus.
     core_filings: dict[str, Any] = field(default_factory=dict)
+    #: ADR-123 — what the held-filing reading read and how many findings it recorded.
+    held_reading: dict[str, Any] = field(default_factory=dict)
     #: Non-US issuers: which official disclosures (UK FCA NSM / ASX) were secured into
     #: the corpus before the questions were asked, and why any was not.
     core_disclosures: dict[str, Any] = field(default_factory=dict)
@@ -268,6 +270,7 @@ class V3ResearchOutcome:
             "professional_research": self.professional_research,
             "corpus_index": dict(self.corpus_index),
             "core_filings": dict(self.core_filings),
+            **({"held_reading": dict(self.held_reading)} if self.held_reading else {}),
             "core_disclosures": dict(self.core_disclosures),
             "financial_statements_state": dict(self.financial_statements),
             "stage": dict(self.stage),
@@ -1083,15 +1086,8 @@ async def _run(
             # that could only climb a rung the run had already spent or switched off.
             return role_can_search_externally(role_id, external_budget)
 
-        async def investigate(  # noqa: ANN201
-            self,
-            *,
-            role_id,  # noqa: ANN001
-            questions,  # noqa: ANN001
-            round_index,  # noqa: ANN001
-            remaining_tool_calls,  # noqa: ANN001
-            question_context=None,  # noqa: ANN001
-        ):
+        def _worker(self, role_id: str, questions: Any) -> "tuple[LLMInvestigator, Any]":
+            """One specialist and its tool session, under its role's policy and budget."""
             from app.services.director.roles import role_for
 
             role = role_for(role_id)
@@ -1179,6 +1175,28 @@ async def _run(
                 company_notes=company_notes,
                 segment_hierarchy=segment_hierarchy,
             )
+            return worker, tool_session
+
+        async def write_up_passages(
+            self, role_id: str, question: Any, passages: list[dict[str, Any]]
+        ) -> list[Any]:
+            """ADR-123 — one write-up over given passages; its findings only."""
+            worker, _tools = self._worker(role_id, [question])
+            drafts = await worker.read_passages(role_id, question, passages)
+            self.fabricated.extend(worker.fabricated_citations)
+            self.diagnostics.merge(worker.diagnostics)
+            return drafts
+
+        async def investigate(  # noqa: ANN201
+            self,
+            *,
+            role_id,  # noqa: ANN001
+            questions,  # noqa: ANN001
+            round_index,  # noqa: ANN001
+            remaining_tool_calls,  # noqa: ANN001
+            question_context=None,  # noqa: ANN001
+        ):
+            worker, tool_session = self._worker(role_id, questions)
             result = await worker.investigate(
                 role_id=role_id,
                 questions=questions,
@@ -1238,6 +1256,16 @@ async def _run(
     outcome.loop["investigator_diagnostics"] = diagnostics
     for reason in _investigator_degraded_reasons(diagnostics):
         outcome.degraded.append(reason)
+
+    # 5b. ADR-123 — the passages of the held filings every report needs (interim profit and
+    #     cash flow, debt and covenants, legal, guidance …) are READ, before the Council.
+    await held_reading_step(
+        session, run, plan=plan, company=company, outcome=outcome,
+        backend=search_backend, cfg=cfg, investigator=investigator,
+        wall_seconds=limits.max_wall_seconds - loop_result.elapsed_seconds,
+    )
+    if outcome.held_reading:
+        outcome.loop["investigator_diagnostics"] = investigator.diagnostics.to_dict()
 
     # 6. Council V2 input — which may refuse to convene, with a reason.
     council = await council_inputs.assemble(session, run)
@@ -1437,8 +1465,12 @@ async def _run(
         real_asset = await _real_asset_section(session, run, electricity_layers)
         real_asset, qualification_evidence = await _certification_section(
             session, company, cfg=cfg, real_asset=real_asset)
+        from app.services.pipeline.latest_period_step import latest_period_section
+
+        latest_period = await latest_period_section(company, cfg=cfg)
         enterprise_value = await _enterprise_value_section(
-            session, company, cfg=cfg, observation=size_observation, real_asset=real_asset)
+            session, company, cfg=cfg, observation=size_observation, real_asset=real_asset,
+            latest_period=latest_period)
         relationships = await _relationship_section(
             session, company, cfg=cfg, steps=outcome.relationships)
         earnings_track_record = await _earnings_track_record_section(
@@ -1456,7 +1488,7 @@ async def _run(
             session, cfg=cfg, layers_block=electricity_layers)
         market_implied = await _market_implied_section(
             session, company, cfg=cfg, ev_block=enterprise_value, peers_block=layer_peers,
-            size_fit=thesis_size, blocks={
+            size_fit=thesis_size, latest_period=latest_period, blocks={
                 "valuation_context.layer_peers": layer_peers,
                 "financial_capacity.financial_depth": financial_depth,
                 "valuation_context.obscurity": obscurity,
@@ -1489,6 +1521,7 @@ async def _run(
             qualification_evidence=qualification_evidence,
             enterprise_value=enterprise_value,
             financial_depth=financial_depth,
+            latest_period=latest_period,
             layer_peers=layer_peers,
             precedent_transactions=precedent_transactions,
             market_implied=market_implied,
@@ -1643,6 +1676,33 @@ async def reconcile_step(session: Any, run: Any, *, company: Any, outcome: Any) 
         )
 
 
+async def held_reading_step(
+    session: Any, run: Any, *, plan: Any, company: Any, outcome: Any, backend: Any, cfg: Any,
+    investigator: Any, wall_seconds: float,
+) -> None:
+    """Step 5b (ADR-123). Never raises; a failure costs the reading only."""
+    from app.services.pipeline import document_coverage, gap_resolution, held_reading
+
+    if not getattr(cfg, "v3_held_reading_enabled", False) or backend is None:
+        return
+    if investigator is None or wall_seconds <= 0:
+        return
+    try:
+        company_id = getattr(company, "id", None)
+        inventory = await document_coverage.current_inventory(session, company_id)
+        search = gap_resolution._corpus_search(
+            session, backend=backend, cfg=cfg, company_id=company_id)
+        async with session.begin_nested():
+            result = await held_reading.read_held_passages(
+                session, run, plan=plan, inventory=inventory, search=search,
+                write_up=investigator.write_up_passages, wall_seconds=wall_seconds,
+            )
+        outcome.held_reading = result.to_dict()
+    except Exception as exc:  # noqa: BLE001 - an additive step must not end the run
+        outcome.degraded.append(
+            f"the held filings' key passages were not read ({type(exc).__name__})")
+
+
 async def gap_resolution_step(
     session: Any, run: Any, *, company: Any, outcome: Any, backend: Any, cfg: Any,
 ) -> None:
@@ -1670,12 +1730,12 @@ async def gap_resolution_step(
 
 #: Findings read into the report. The ledger may hold more; the report says how many.
 MAX_REPORT_FINDINGS = 200
-#: Tool calls the acquisition ladder may add per question: two corpus intents, two
+#: Tool calls the acquisition ladder may add per question: two corpus intents, three
 #: re-read queries of the held primary documents (ADR-084; ADR-090 runs them for every
 #: question whose evidence carries none of the figures it asks for), one search, up to
 #: four verifications. Corpus calls are internal lexical reads; external spend is still
 #: bounded by the run's search budget alone.
-LADDER_CALLS_PER_QUESTION = 9
+LADDER_CALLS_PER_QUESTION = 10
 
 
 async def _relationship_section(
@@ -1754,13 +1814,13 @@ async def _research_coverage_section(
 
 async def _enterprise_value_section(
     session: Any, company: Any, *, cfg: Any, observation: Any,
-    real_asset: dict[str, Any] | None,
+    real_asset: dict[str, Any] | None, latest_period: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """V3.20 slice 8.1 — the EV + multiples block; None when off or no input (unchanged)."""
     from app.services.pipeline.enterprise_value_step import enterprise_value_section
 
     return await enterprise_value_section(session, company, cfg=cfg, observation=observation,
-                                          real_asset=real_asset)
+                                          real_asset=real_asset, latest_period=latest_period)
 
 
 async def _layer_peers_section(
@@ -1792,14 +1852,14 @@ async def _layer_peers_section(
 async def _market_implied_section(
     session: Any, company: Any, *, cfg: Any, ev_block: dict[str, Any] | None,
     peers_block: dict[str, Any] | None, size_fit: dict[str, Any] | None,
-    blocks: dict[str, dict[str, Any] | None],
+    blocks: dict[str, dict[str, Any] | None], latest_period: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """V3.20 slice 8.4 — what today's EV implies; None when off or no EV (report unchanged)."""
     from app.services.pipeline.market_implied_step import market_implied_section
 
     return await market_implied_section(session, company, cfg=cfg, ev_block=ev_block,
                                         peers_block=peers_block, blocks=blocks,
-                                        size_fit=size_fit)
+                                        size_fit=size_fit, latest_period=latest_period)
 
 
 async def _valuation_section(
@@ -2032,6 +2092,7 @@ async def _professional_report(
     precedent_transactions: dict[str, Any] | None = None,
     market_implied: dict[str, Any] | None = None,
     financial_depth: dict[str, Any] | None = None,
+    latest_period: dict[str, Any] | None = None,
     verdict_enabled: bool = False,
     valuation: dict[str, Any] | None = None,
     challenges: dict[str, Any] | None = None,
@@ -2244,6 +2305,7 @@ async def _professional_report(
         precedent_transactions=precedent_transactions,
         market_implied=market_implied,
         financial_depth=financial_depth,
+        latest_period=latest_period,
     )
     report = pr.assemble(inputs)
     report = await pr.edit(report, editor_client)

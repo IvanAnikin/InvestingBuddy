@@ -703,12 +703,11 @@ class TestTheV3161aRecordSurvivesTheRetry:
 
 class TestTheOutputBudget:
     def test_the_default_ceiling_is_the_measured_one(self) -> None:
-        """1,800: clears the observed maximum of 1,763 shaped tokens with margin.
-
-        Not a multiple of the old 1,200 — see §4 of the root-cause measurement. The
-        assertion is on the value because the value is the decision.
+        """5,000 (ADR-123): reasoning is counted, and 16 of 19 replies of run 22ae2d91 hit
+        the 1,800 measured without it. The assertion is on the value because the value is
+        the decision.
         """
-        assert LLMInvestigator.max_tokens == 1800
+        assert LLMInvestigator.max_tokens == 5000
 
     async def test_the_ceiling_reaches_the_provider_on_both_attempts(self) -> None:
         """A budget the code holds and never sends is not a budget."""
@@ -718,4 +717,4 @@ class TestTheOutputBudget:
         )
         await _write_up(client)
 
-        assert [c.max_tokens for c in client.calls] == [1800, 1800]
+        assert [c.max_tokens for c in client.calls] == [5000, 5000]

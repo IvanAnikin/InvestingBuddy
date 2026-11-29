@@ -2332,7 +2332,8 @@ def ready_documents(
 ) -> list[DocumentFacts]:
     """The documents the run HOLDS, from what the pre-run acquisition reported."""
     out: list[DocumentFacts] = []
-    slot_kind = {"annual": rf.DOC_ANNUAL, "quarterly": rf.DOC_INTERIM}
+    slot_kind = {"annual": rf.DOC_ANNUAL, "quarterly": rf.DOC_INTERIM,
+                 "results": rf.DOC_RESULTS}
     for slot, kind in slot_kind.items():
         item = (core_filings or {}).get(slot) or {}
         if isinstance(item, Mapping) and item.get("state") in _READY_STATES:

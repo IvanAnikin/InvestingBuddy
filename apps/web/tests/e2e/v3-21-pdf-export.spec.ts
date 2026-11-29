@@ -85,6 +85,14 @@ test.describe("PDF export", () => {
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
   });
 
+  test("the report shows the newest quarter beside a year earlier", async ({ page }) => {
+    await page.goto(`/research/reports/${PRO_REPORT_ID}`);
+    const block = page.getByTestId("latest-period");
+    await expect(block).toContainText("Newest reported period (to 2026-09-30, USD)");
+    await expect(block).toContainText("-12.5%");
+    await expect(block).toContainText("operating cash flow 32.2m");
+  });
+
   test("the print view is a button, not a text link", async ({ page }) => {
     await page.goto(`/research/reports/${PRO_REPORT_ID}`);
     const links = page.getByTestId("report-print-links");

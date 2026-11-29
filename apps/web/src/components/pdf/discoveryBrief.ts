@@ -82,7 +82,7 @@ function rowFrom(record: DiscoveryCandidateRecord, fallbackStatus: DiscoveryRow[
     country: id.listing_country ?? null,
     marketCapUsd: typeof va.market_cap_usd === "number" ? va.market_cap_usd : null,
     marketCapAsOf: va.market_cap?.as_of ?? null,
-    growth: va.growth_basis ? clip(va.growth_basis.replace(/^revenue pair\s*/i, "Revenue "), 60) : va.growth_status ? va.growth_status.replace(/_/g, " ") : null,
+    growth: va.growth_basis ? clip(va.growth_basis.replace(/^revenue pair\s*/i, "Revenue "), 100) : va.growth_status ? va.growth_status.replace(/_/g, " ") : null,
     industry: va.industry_exposure?.statement
       ? clip(va.industry_exposure.statement, 90)
       : va.industry_exposure?.matched?.length

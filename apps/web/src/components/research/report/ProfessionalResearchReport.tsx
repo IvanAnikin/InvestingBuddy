@@ -15,6 +15,7 @@ import { LayerPeersSection } from "@/components/research/report/LayerPeersSectio
 import { PrecedentTransactionsSection } from "@/components/research/report/PrecedentTransactionsSection";
 import { MarketImpliedSection } from "@/components/research/report/MarketImpliedSection";
 import { FinancialDepthSection } from "@/components/research/report/FinancialDepthSection";
+import { LatestPeriodSection } from "@/components/research/report/LatestPeriodSection";
 import { ObscuritySection } from "@/components/research/report/ObscuritySection";
 import { IndependentResearchSection } from "@/components/research/report/IndependentResearchSection";
 import { RealAssetSection } from "@/components/research/report/RealAssetSection";
@@ -842,6 +843,7 @@ function DomainBody({
       <ChangeEventsSection block={section.changeEvents} />
       <TradePressMentionsSection block={section.tradePressMentions} />
       <EarningsTrackRecordSection block={section.earningsTrackRecord} />
+      <LatestPeriodSection block={section.latestPeriod} />
       <FinancialDepthSection block={section.financialDepth} />
       {section.peerTable.length === 0 && section.peerSelectionNote && (
         <p

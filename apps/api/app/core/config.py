@@ -1606,6 +1606,12 @@ class Settings(BaseSettings):
     # V3.21.9 (ADR-118): with no filed "total debt" fact, take net-debt inputs from the
     # SEC normaliser's annual record (total debt incl. convertible notes, and cash).
     v3_enterprise_value_sec_debt_enabled: bool = True
+    # V3.21.13 (ADR-123): read the newest earnings release (8-K Item 2.02, exhibit 99.1)
+    # with the core filings; read the held filings' key passages before the Council
+    # (at most ten model calls); newest quarter + trailing twelve months from XBRL.
+    v3_results_release_enabled: bool = True
+    v3_held_reading_enabled: bool = True
+    v3_latest_period_enabled: bool = True
     # V3.21.9 (ADR-118): link the researched company to the entity master (same rules as
     # the operator backfill, this one row only) before the SEC identity step.
     v3_research_entity_link_enabled: bool = True

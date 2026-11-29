@@ -337,8 +337,13 @@ def is_omitted(lead: CompanyLead) -> bool:
     return bool(lead.why and _OMITTED_RE.match(lead.why))
 
 
-def followup_query(query: LeadQuery, leads: list[CompanyLead]) -> LeadQuery:
+def followup_query(
+    query: LeadQuery, leads: list[CompanyLead], *, smaller: bool = False
+) -> LeadQuery:
     """The same brief once more, without the companies the model already named.
+
+    ``smaller`` (ADR-123): the brief has a size ceiling, so the second answer is asked to
+    go further down in size. Six of the eight names in run 6d562eca were above it.
 
     Only names from the model's OWN first answer are sent back, reduced to plain
     characters; nothing the platform or the user holds leaves with them.
@@ -351,7 +356,9 @@ def followup_query(query: LeadQuery, leads: list[CompanyLead]) -> LeadQuery:
     listed = "; ".join(names[:MAX_FOLLOWUP_NAMES])
     return LeadQuery(
         text=(query.text + " Already known, do not name them again: " + listed + ". Name "
-              "other companies that match the whole brief, including little-known ones."),
+              "other companies that match the whole brief, including little-known ones."
+              + (" Go clearly below the size limit this time: companies much smaller than "
+                 "the well-known names of the segment." if smaller else "")),
         focus=query.focus, geography=query.geography,
     )
 
@@ -452,13 +459,16 @@ async def discover_leads(
 
     answers = await asyncio.gather(*(_one(q) for q in queries))
     followups: list[LeadQuery] = []
+    capped = intent.size is not None and intent.size.max_usd is not None
     for query, answer, error in answers:
         before = len(result.leads)
         named = _take(query, answer, error, followup=False)
         # A thin answer (few companies that match, or a list of what was left out) is
-        # asked once more; an empty answer is an answer and is not.
-        if named and len(result.leads) - before < COMPANIES_PER_QUERY:
-            followups.append(followup_query(query, named))
+        # asked once more; an empty answer is an answer and is not. Under a size ceiling a
+        # full answer is too: the model's idea of size is unreliable, and most of its names
+        # may be rejected by the verified one (ADR-123).
+        if named and (capped or len(result.leads) - before < COMPANIES_PER_QUERY):
+            followups.append(followup_query(query, named, smaller=capped))
     if followups and getattr(cfg, "v3_discovery_recall_followup_enabled", False):
         for query, answer, error in await asyncio.gather(*(_one(q) for q in followups)):
             _take(query, answer, error, followup=True)

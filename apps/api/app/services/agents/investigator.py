@@ -91,6 +91,7 @@ from app.services.entities.passage_subject import (
 )
 from app.services.knowledge_state import ACQUIRED_NOT_READ
 from app.services.ledger import store as ledger
+from app.services.quantifier_check import corrected
 
 logger = logging.getLogger(__name__)
 
@@ -141,7 +142,7 @@ RECENCY_MAX_ITEMS = 4
 #: paying for the whole corpus. Eight corpus chunks alone can reach 12,000 characters,
 #: which is what pushed a question's own typed figures out of its prompt entirely
 #: (V3.18.11); the headroom is for the typed records, which are ~150 characters each.
-MAX_EVIDENCE_CHARS = 16_000
+MAX_EVIDENCE_CHARS = 28_000
 MAX_ITEMS_PER_TOOL = 8
 MAX_PEER_ITEMS = 36
 
@@ -163,6 +164,9 @@ MAX_GAP_FIELD_CHARS = 120
 #: model aims at a length that leaves the ceiling unused rather than aiming at the
 #: ceiling itself.
 RESPONSE_TOKEN_TARGET = 1000
+#: The V2 ``complete_json`` client does not reason before it answers, and its pacer admits
+#: a call by this figure: the V3.16.1b measurement (1,763 at most) still holds there.
+COMPLETE_JSON_MAX_TOKENS = 1800
 
 #: The retry shape, used only after a reply was cut off at the ceiling. Measured 12/12
 #: complete at a median of 263 tokens, so a truncated first attempt becomes a short
@@ -1262,11 +1266,15 @@ def _supports_json_mode(client: Any) -> bool:
     exactly as it did — passing an argument it does not accept would turn a routing
     choice into a TypeError at the worst possible moment.
     """
+    return _accepts_argument(client, "json_mode")
+
+
+def _accepts_argument(client: Any, name: str) -> bool:
     fn = getattr(client, "complete", None)
-    if fn is None:
+    if fn is None or hasattr(client, "complete_json"):
         return False
     try:
-        return "json_mode" in inspect.signature(fn).parameters
+        return name in inspect.signature(fn).parameters
     except (TypeError, ValueError):  # a C callable or an exotic wrapper
         return False
 
@@ -2713,8 +2721,11 @@ class LLMInvestigator:
     #: covered only 13 of 15. Raising the CEILING does not raise spend — completion
     #: tokens are billed on what the model writes, and the shaping above makes it write
     #: less than it did at 1200. See docs/v3.16.1b-root-cause-measurement.md.
-    max_tokens: int = 1800
-    timeout: int = 60
+    #: ADR-123: 1800 -> 5000. The model reasons before it answers and the reasoning is
+    #: counted here: run 22ae2d91 had 16 of 19 replies cut off at 1800 and answered again
+    #: with two findings each. The prompt's own length target is unchanged.
+    max_tokens: int = 5000
+    timeout: int = 100
     #: Set when a model reply cited an id it was never given. Kept for the acceptance
     #: record: it is the number that says whether the guard is doing anything.
     fabricated_citations: list[str] = field(default_factory=list)
@@ -2875,6 +2886,21 @@ class LLMInvestigator:
                     question.key,
                 )
         return outcome
+
+    async def read_passages(
+        self, role_id: str, question: PlannedQuestion, passages: "Sequence[dict[str, Any]]"
+    ) -> list[FindingDraft]:
+        """ADR-123 — the findings one write-up draws from GIVEN corpus passages.
+
+        Same harvest, registrant check, prompt and citation guard as a question's own
+        write-up; no tool is called. Its gaps are dropped: they would describe eight
+        passages, not the research."""
+        evidence = await self._registrant_checked(
+            _harvest(TOOL_SEARCH_COMPANY_CORPUS, {"items": list(passages)}, True))
+        if not evidence or self.client is None:
+            return []
+        findings, _gaps, _answered = await self._write_up(role_id, question, evidence)
+        return findings
 
     def can_search_externally(self, role_id: str) -> bool:
         """Could a follow-up for a question held by ``role_id`` reach the web at all?"""
@@ -4328,7 +4354,7 @@ class LLMInvestigator:
         for raw in (payload.get("findings") or [])[:MAX_FINDINGS_PER_QUESTION]:
             if not isinstance(raw, dict):
                 continue
-            statement = str(raw.get("statement") or "").strip()
+            statement = corrected(str(raw.get("statement") or "").strip())
             if not statement:
                 continue
             entity_scope: str | None = None
@@ -4828,12 +4854,17 @@ class LLMInvestigator:
         second call erasing a good diagnosis.
         """
         self.diagnostics.responses_retried_after_truncation += 1
+        # ADR-123: where the provider can switch its reasoning off, the retry does so and
+        # asks for the FULL answer again (measured at a median of 845 tokens without
+        # reasoning); only a provider that cannot is asked for the two-item one.
+        no_reasoning = _accepts_argument(self.client, "thinking")
         system, user = _build_prompt(
-            question, evidence, role_id, retry=True, issuer_key=self.company_id,
-            company_notes=self.company_notes,
+            question, evidence, role_id, retry=not no_reasoning,
+            issuer_key=self.company_id, company_notes=self.company_notes,
         )
         try:
-            retry = await self._complete(system, user)
+            retry = await self._complete(
+                system, user, **({"thinking": False} if no_reasoning else {}))
         except Exception:  # noqa: BLE001 - see the docstring: never worse than no retry
             return first
         if retry.parsed and retry.payload and not retry.truncated:
@@ -4844,7 +4875,9 @@ class LLMInvestigator:
         # what went wrong at the budget we actually configured.
         return retry if (retry.parsed and retry.payload) else first
 
-    async def _complete(self, system: str, user: str) -> _ModelReply:
+    async def _complete(
+        self, system: str, user: str, *, thinking: bool | None = None
+    ) -> _ModelReply:
         """One structured completion, with **what the provider knew about it kept**.
 
         Two shapes exist: the V2 ``LLMClient`` with ``complete_json``, and V3.4's
@@ -4873,7 +4906,8 @@ class LLMInvestigator:
         """
         if hasattr(self.client, "complete_json"):
             payload = await self.client.complete_json(
-                system, user, max_tokens=self.max_tokens, timeout=self.timeout
+                system, user, max_tokens=min(self.max_tokens, COMPLETE_JSON_MAX_TOKENS),
+                timeout=self.timeout,
             )
             # The V2 client exposes truncation as a property of the last raw call.
             truncated = bool(getattr(self.client, "last_response_truncated", False))
@@ -4897,6 +4931,8 @@ class LLMInvestigator:
         extra: dict[str, Any] = {}
         if _supports_json_mode(self.client):
             extra["json_mode"] = True
+        if thinking is not None:
+            extra["thinking"] = thinking
         response = await self.client.complete(
             system=system,
             user=user,

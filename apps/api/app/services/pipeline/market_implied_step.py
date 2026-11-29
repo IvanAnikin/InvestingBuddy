@@ -60,10 +60,37 @@ def pick_annual(rows: Sequence[Mapping[str, Any]], currency: str | None
     return revenue, cash_flow
 
 
+def trailing_cash_flow(
+    latest_period: Mapping[str, Any] | None, annual: Mapping[str, Any] | None,
+) -> dict[str, Any] | None:
+    """ADR-123 — operating cash flow and capex over the trailing twelve months, when both
+    end on one date and their fiscal-year parts are the held annual figures."""
+    from app.services.pipeline.latest_period_step import trailing_of
+
+    block = dict(latest_period) if latest_period else None
+    cfo, capex = trailing_of(block, "operating_cash_flow"), trailing_of(
+        block, "capital_expenditure")
+    if not (cfo and capex and annual) or cfo["period_end"] != capex["period_end"]:
+        return None
+    if annual.get("currency") != "USD":
+        return None
+    for key, row in (("operating_cash_flow", cfo), ("capital_expenditure", capex)):
+        held, tagged = abs(float(annual[key])), abs(float(row["fiscal_year_value"]))
+        if abs(held - tagged) > max(1.0, held * 0.005):
+            return None
+    source = (latest_period or {}).get("source_url")
+    return {"operating_cash_flow": absolute(cfo["value"], None),
+            "capital_expenditure": absolute(capex["value"], None), "currency": "USD",
+            "period": cfo["period"],
+            "sources": [{"label": k, "source_url": source, "fact_id": None}
+                        for k in ("operating_cash_flow", "capital_expenditure")]}
+
+
 async def market_implied_section(
     session: Any, company: Any, *, cfg: Any, ev_block: Mapping[str, Any] | None,
     peers_block: Mapping[str, Any] | None, blocks: Mapping[str, Mapping[str, Any] | None],
     size_fit: Mapping[str, Any] | None,
+    latest_period: Mapping[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     if not getattr(cfg, "v3_market_implied_enabled", False) or not ev_block:
         return None
@@ -75,6 +102,7 @@ async def market_implied_section(
             return None
         rows = await load_fact_rows(session, company, labels=LABELS)
         revenue, cash_flow = pick_annual(rows, ev.get("currency"))
+        cash_flow = trailing_cash_flow(latest_period, cash_flow) or cash_flow
         return market_implied_block(ev_block=ev_block, peers_block=peers_block,
                                     revenue=revenue, cash_flow=cash_flow, blocks=blocks,
                                     size_fit=size_fit)

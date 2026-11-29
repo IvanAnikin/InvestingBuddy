@@ -39,7 +39,7 @@ import io
 import json
 import re
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, timezone
 from typing import Any
 
@@ -895,6 +895,27 @@ def latest_revenue_pair(payload: dict[str, Any]) -> tuple[dict, dict, str] | Non
     return None
 
 
+#: One fiscal quarter.
+_QUARTER_DAYS = (80, 100)
+
+
+def quarter_revenue_pair(payload: dict[str, Any], end: date) -> tuple[dict, dict] | None:
+    """The single quarter ending ``end`` and the same quarter a year earlier, or None."""
+    facts = []
+    for fact in (payload.get("units") or {}).get("USD") or []:
+        if not isinstance(fact, dict) or not str(fact.get("form", "")).startswith("10-Q"):
+            continue
+        try:
+            days = (date.fromisoformat(str(fact["end"])[:10])
+                    - date.fromisoformat(str(fact["start"])[:10])).days
+        except (KeyError, TypeError, ValueError):
+            continue
+        if _QUARTER_DAYS[0] <= days <= _QUARTER_DAYS[1]:
+            facts.append(fact)
+    pair = interim_revenue_pair({"units": {"USD": facts}})
+    return pair if pair is not None and pair[0]["_end"] == end else None
+
+
 def _period_label(fact: dict, kind: str) -> str:
     if kind == "annual":
         return f"FY ending {fact['_end'].isoformat()}"
@@ -905,10 +926,15 @@ def _period_label(fact: dict, kind: str) -> str:
 async def sec_revenue_growth(
     cik: str | None, *, cfg: Any = None, fetcher: Any = None, today: date | None = None,
 ) -> Any:
-    """A verified ``revenue_pair`` growth observation from the issuer's annual XBRL, or None.
+    """A verified ``revenue_pair`` growth observation from the issuer's own XBRL, or None.
 
-    Never raises. At most one read per concept, stopping at the first concept with a pair.
-    A newest fiscal year that ended more than 550 days ago is a lapsed filer: no figure.
+    ADR-123: every revenue concept is read and the NEWEST period wins; at one period the
+    larger figure does, because a filer that also tags a part of its revenue (sales
+    without rentals) tags the total larger. Stopping at the first concept with a pair
+    gave Inogen's sales revenue for six months (+5.6%) after its nine-month total
+    (+2.8%, newest quarter -2.4%) had been filed. The newest quarter is stated beside a
+    year-to-date figure. Never raises; a newest period that ended more than 550 days ago
+    is a lapsed filer: no figure.
     """
     from app.services.discovery import constraints as cons
     from app.services.sources.document_fetcher import safe_fetch_document
@@ -916,6 +942,7 @@ async def sec_revenue_growth(
     if not cik or not str(cik).isdigit():
         return None
     now = today or datetime.now(timezone.utc).date()
+    found: list[tuple[dict, dict, str, str, dict[str, Any]]] = []
     for concept in _REVENUE_CONCEPTS:
         url = (f"https://{SEC_DATA_HOST}/api/xbrl/companyconcept/CIK{int(cik):010d}"
                f"/us-gaap/{concept}.json")
@@ -925,20 +952,27 @@ async def sec_revenue_growth(
                 extra_text_content_types=("application/json",),
             )
             content = getattr(result, "content", None) if getattr(result, "ok", False) else None
-            pair = latest_revenue_pair(json.loads(content)) if content else None
+            payload = json.loads(content) if content else {}
+            pair = latest_revenue_pair(payload) if payload else None
         except Exception:  # noqa: BLE001 - an unreadable concept is an absent figure
             pair = None
-        if pair is None:
-            continue
-        newer, older, kind = pair
-        if (now - newer["_end"]).days > 550:
-            return None
-        return cons.growth_from_revenue_pair(
-            newer["_val"], older["_val"], period=_period_label(newer, kind),
-            base_period=_period_label(older, kind), source_url=url,
-            source_tier="T1_primary_filing", verified=True,
-        )
-    return None
+        if pair is not None:
+            found.append((*pair, url, payload))
+    if not found:
+        return None
+    newer, older, kind, url, payload = max(found, key=lambda f: (f[0]["_end"], f[0]["_val"]))
+    if (now - newer["_end"]).days > 550:
+        return None
+    observation = cons.growth_from_revenue_pair(
+        newer["_val"], older["_val"], period=_period_label(newer, kind),
+        base_period=_period_label(older, kind), source_url=url,
+        source_tier="T1_primary_filing", verified=True,
+    )
+    quarter = quarter_revenue_pair(payload, newer["_end"]) if kind != "annual" else None
+    if observation is not None and quarter is not None and quarter[0]["_val"] != newer["_val"]:
+        change = round((quarter[0]["_val"] / quarter[1]["_val"] - 1.0) * 100.0, 2)
+        observation = replace(observation, latest_quarter_pct=change)
+    return observation
 
 
 #: V3.20 slice 1.5 (live finding 2026-11-22). A current filer restates its cover-page
