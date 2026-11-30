@@ -49,6 +49,7 @@ import SegmentTermChips from "@/components/research/discovery/SegmentTermChips";
 import GlassCard from "@/components/ui/GlassCard";
 import SafetyBanner from "@/components/ui/SafetyBanner";
 import AddToListButtons from "@/components/watchlists/AddToListButtons";
+import SimulatePurchaseButton from "@/components/portfolio/SimulatePurchaseButton";
 import StatusPill, { type PillColor } from "@/components/ui/StatusPill";
 
 // Mirrors the backend DISCOVERY_MAX_UNIVERSE_SIZE default (client-side preview
@@ -3490,6 +3491,12 @@ export default function DiscoveryPage() {
                             note={`Discovery run ${c.discovery_run_id}`}
                             compact
                             testIdPrefix="candidate-add"
+                          />
+                          <SimulatePurchaseButton
+                            ticker={c.ticker}
+                            exchange={c.exchange}
+                            origin="discovery_candidate"
+                            compact
                           />
                         </td>
                       </tr>

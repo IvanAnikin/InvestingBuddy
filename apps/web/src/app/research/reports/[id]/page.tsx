@@ -54,6 +54,7 @@ import type { AdminSession } from "@/lib/auth/session";
 import { listReadableReports, readableReport } from "@/lib/researchAccess";
 import type { Report, ReportPrimaryDocumentsResponse } from "@/types/api";
 import AddToListButtons from "@/components/watchlists/AddToListButtons";
+import SimulatePurchaseButton from "@/components/portfolio/SimulatePurchaseButton";
 
 export const dynamic = "force-dynamic";
 
@@ -298,13 +299,22 @@ export default async function ResearchReportPage({
 
       {statusStrip}
 
-      {report.company_id && !member && (
-        <AddToListButtons
-          companyId={report.company_id}
-          source="report"
-          note={`Report ${report.id}`}
-          testIdPrefix="report-add"
-        />
+      {report.company_id && (
+        <div className="flex flex-wrap items-center gap-2">
+          {!member && (
+            <AddToListButtons
+              companyId={report.company_id}
+              source="report"
+              note={`Report ${report.id}`}
+              testIdPrefix="report-add"
+            />
+          )}
+          <SimulatePurchaseButton
+            companyId={report.company_id}
+            origin="report"
+            originReportId={report.id}
+          />
+        </div>
       )}
 
       {professional && (

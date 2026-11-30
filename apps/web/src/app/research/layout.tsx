@@ -44,7 +44,7 @@ export default async function ResearchLayout({
   const member = session?.role === "member";
 
   return (
-    <div data-ib-surface="product" className="flex min-h-screen flex-col">
+    <div data-ib-surface="product" data-ib-viewer={session?.role ?? undefined} className="flex min-h-screen flex-col">
       <SkipLink />
       <PreviewDataNotice />
       <ProductNav

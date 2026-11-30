@@ -9,6 +9,7 @@
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { APPROVED_REPORT_ID, handleMe } from "./simulated-fixtures.mjs";
 import {
   V319_INTENT,
   V319_RUN_ID,
@@ -3656,6 +3657,15 @@ const server = createServer((req, res) => {
   // V3.21.2 — team watchlists and monitoring (apps/api watchlists.py). STATELESS
   // fixtures: the suite runs fully parallel, so a spec asserts on the request the
   // page sent (page.route + fallback) rather than on state held here.
+  if (handleMe(req, res, url, path, send)) return;
+  if (path === `/api/v1/reports/${APPROVED_REPORT_ID}`) {
+    return send(res, 200, {
+      ...mockReport(APPROVED_REPORT_ID),
+      company_id: WL_COMPANY_ID,
+      review_status: "approved_internal",
+    });
+  }
+
   if (path.startsWith("/api/v1/watchlists") || path.startsWith("/api/v1/monitoring")) {
     return handleWatchlists(req, res, url, path);
   }
@@ -3898,6 +3908,14 @@ const server = createServer((req, res) => {
 
   // Report list. Carries more than one shape so the research library's filters
   // and search have something real to work on.
+  if (path === "/api/v1/reports" && url.searchParams.get("review_status")) {
+    // The second row is NOT approved: the page must not rely on the backend's filter.
+    const items = [
+      { ...mockReport(APPROVED_REPORT_ID), review_status: "approved_internal" },
+      mockReport("00000000-0000-0000-0000-000000000098"),
+    ];
+    return send(res, 200, { items, total: items.length });
+  }
   if (path === "/api/v1/reports") {
     // Three companies' worth of shapes, so "which report is this company's
     // CURRENT research?" is a real question here rather than a formality:

@@ -92,7 +92,7 @@ export default function ProductNav({
           {!member && (
           <Link
             href="/research/company"
-            className="hidden rounded-md border border-[color:var(--ib-line-strong)] px-3 py-1.5 text-sm font-medium text-[color:var(--ib-ink)] transition-colors hover:bg-[color:var(--ib-surface-raised)] sm:inline-block"
+            className="hidden rounded-md border border-[color:var(--ib-line-strong)] px-3 py-1.5 text-sm font-medium text-[color:var(--ib-ink)] transition-colors hover:bg-[color:var(--ib-surface-raised)] sm:inline-block md:hidden lg:inline-block"
           >
             Analyze a company
           </Link>

@@ -15,6 +15,7 @@ import FinalReportActions from "./FinalReportActions";
 import ReviewPanel from "./ReviewPanel";
 import GlassCard from "@/components/ui/GlassCard";
 import AddToListButtons from "@/components/watchlists/AddToListButtons";
+import SimulatePurchaseButton from "@/components/portfolio/SimulatePurchaseButton";
 import SafetyBanner from "@/components/ui/SafetyBanner";
 import StatusPill, { type PillColor } from "@/components/ui/StatusPill";
 import MarkdownReportPreview from "@/components/reports/MarkdownReportPreview";
@@ -345,12 +346,17 @@ export default async function ReportDetailPage({
           <p className="mt-2 text-sm text-slate-400">{report.summary}</p>
         )}
         {report.company_id && (
-          <div className="mt-3">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             <AddToListButtons
               companyId={report.company_id}
               source="report"
               note={`Report ${report.id}`}
               testIdPrefix="report-add"
+            />
+            <SimulatePurchaseButton
+              companyId={report.company_id}
+              origin="report"
+              originReportId={report.id}
             />
           </div>
         )}
