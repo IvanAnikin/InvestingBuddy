@@ -671,7 +671,7 @@ def test_migration_064_shape_and_single_head() -> None:
         assert needle in text, needle
     assert "DELETE FROM" not in text.upper()
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_heads() == ["064"]
+    assert len(script.get_heads()) == 1
     cols = set(ResearchCoveragePage.__table__.columns.keys())
     assert cols == {"id", "provider", "url", "page_kind", "company_slug", "name_key",
                     "title", "lastmod", "first_seen_at", "last_seen_at", "discovered_via"}

@@ -1101,6 +1101,14 @@ class Settings(BaseSettings):
     # V3.21.2 — the daily `monitoring_pass` periodic task over the team Shortlist and
     # Watchlist. Writes signals only when V3_MONITORING_ENABLED is also on.
     v3_monitoring_pass_enabled: bool = True
+    # V3.22 (ADR-124) — each user's simulated portfolio: /api/v1/me/simulated and its UI.
+    # Off -> those routes answer 404; stored trades are kept.
+    v3_simulated_portfolio_enabled: bool = True
+    # V3.22 — the daily end-of-day refresh for listings with an open simulated trade, and
+    # its ceiling of provider calls per day. The default leaves room on EODHD's free plan
+    # (20 calls a day, shared with reports and discovery); raise it on a paid plan.
+    v3_simulated_price_refresh_enabled: bool = True
+    v3_simulated_price_daily_calls: int = Field(default=12, ge=0, le=1000)
     # V3.21.6 (ADR-113) — trade press by electricity layer: the 6-hourly `trade_press_poll`
     # periodic task over nine RSS feeds (robots-checked, conditional GET, host-pinned,
     # 2 MB cap), stored as T4 theme documents (title + 600-char feed summary + link only);
