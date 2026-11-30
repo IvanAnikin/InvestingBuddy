@@ -39,6 +39,21 @@ class Target(BaseModel):
         return self
 
 
+class QuoteRequest(BaseModel):
+    """A company to purchase, or one's own position (``trade_id``) to sell."""
+
+    trade_id: uuid.UUID | None = None
+    company_id: uuid.UUID | None = None
+    ticker: str | None = Field(default=None, pattern=_TICKER)
+    exchange: str | None = Field(default=None, pattern=_EXCHANGE)
+
+    @model_validator(mode="after")
+    def _identity(self) -> QuoteRequest:
+        if not (self.trade_id or self.company_id or (self.ticker and self.exchange)):
+            raise ValueError("give trade_id, company_id, or ticker and exchange")
+        return self
+
+
 class TradeCreate(Target):
     origin: Origin = "search"
     origin_report_id: uuid.UUID | None = None

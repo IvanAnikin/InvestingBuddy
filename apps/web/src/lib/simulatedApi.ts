@@ -14,6 +14,8 @@ const SIM = `${ME}/simulated`;
 export type TradeOrigin = "report" | "discovery_candidate" | "watchlist" | "search";
 
 export type Target = {
+  /** One's own position, for a sale. */
+  trade_id?: string | null;
   company_id?: string | null;
   ticker?: string | null;
   exchange?: string | null;
@@ -171,13 +173,23 @@ let heldPromise: Promise<Held[] | null> | null = null;
 
 /** null when the simulation is not available to this viewer: the button hides itself. */
 export function getHeld(): Promise<Held[] | null> {
-  heldPromise ??= send<Held[]>(`${SIM}/held`).catch(() => null);
+  if (!heldPromise) {
+    const mine = send<Held[]>(`${SIM}/held`).catch(() => {
+      // A failure is not remembered: the next page view asks again.
+      if (heldPromise === mine) heldPromise = null;
+      return null;
+    });
+    heldPromise = mine;
+  }
   return heldPromise;
 }
 
 function changed<T>(result: Promise<T>): Promise<T> {
   heldPromise = null;
-  return result;
+  // Again when it is done: a read in between saw the portfolio before the change.
+  return result.finally(() => {
+    heldPromise = null;
+  });
 }
 
 export const buy = (

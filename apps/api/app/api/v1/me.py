@@ -37,8 +37,8 @@ from app.schemas.simulated import (
     PortfolioView,
     Profile,
     Quote,
+    QuoteRequest,
     SellRequest,
-    Target,
     TradeCreate,
     TradeView,
 )
@@ -47,7 +47,9 @@ from app.services.simulated import prices, trades
 
 _LOCAL_ENVS = frozenset({"development", "test", "local"})
 QUOTES_PER_MINUTE = 30
+WRITES_PER_HOUR = 60
 _quotes: dict[str, deque[float]] = {}
+_writes: dict[str, deque[float]] = {}
 
 
 @dataclass(frozen=True)
@@ -84,14 +86,20 @@ def _refuse(exc: trades.TradeError) -> HTTPException:
     return HTTPException(exc.status, exc.code)
 
 
-def _throttle(owner: str) -> None:
+def _throttle(kind: dict[str, deque[float]], owner: str, limit: int, window: float) -> None:
     now = time.monotonic()
-    seen = _quotes.setdefault(owner, deque())
-    while seen and now - seen[0] > 60:
+    seen = kind.setdefault(owner, deque())
+    while seen and now - seen[0] > window:
         seen.popleft()
-    if len(seen) >= QUOTES_PER_MINUTE:
+    if len(seen) >= limit:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "limit_reached")
     seen.append(now)
+
+
+def require_writer(user: CurrentUser = Depends(require_simulation)) -> CurrentUser:
+    """Every purchase, sale and undo counts, also one that is undone again."""
+    _throttle(_writes, user.owner, WRITES_PER_HOUR, 3600)
+    return user
 
 
 @router.get("/profile", response_model=Profile)
@@ -109,22 +117,23 @@ async def companies(q: str = Query(min_length=1, max_length=80),
 
 
 @router.post("/simulated/quote", response_model=Quote)
-async def quote(body: Target, user: CurrentUser = Depends(require_simulation),
+async def quote(body: QuoteRequest, user: CurrentUser = Depends(require_simulation),
                 db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
     """The last close a purchase or sale would use. Writes no user data."""
-    _throttle(user.owner)
+    _throttle(_quotes, user.owner, QUOTES_PER_MINUTE, 60)
     today = _today()
     try:
-        subject = await trades.resolve(db, company_id=body.company_id, ticker=body.ticker,
-                                       exchange=body.exchange)
+        if body.trade_id is not None:
+            # A held listing stays sellable whatever became of its company row.
+            own = await trades.owned(db, user.owner, body.trade_id)
+            subject = trades.Subject((own.ticker, own.exchange), own.company_name,
+                                     own.company_id)
+        else:
+            subject = await trades.resolve(db, company_id=body.company_id,
+                                           ticker=body.ticker, exchange=body.exchange)
     except trades.TradeError as exc:
-        # A held listing stays sellable after its company row is gone.
-        listing = prices.listing_key(body.ticker or "", body.exchange)
-        held = await trades.open_trade(db, user.owner, listing) if body.ticker else None
-        if held is None:
-            raise _refuse(exc) from None
-        subject = trades.Subject(listing, held.company_name, held.company_id)
-    price = await prices.ensure_fresh(db, subject.listing, today=today)
+        raise _refuse(exc) from None
+    price = await prices.ensure_fresh(db, subject.listing, owner=user.owner, today=today)
     held = await trades.open_trade(db, user.owner, subject.listing)
     state = ("price_unavailable" if price is None else
              "ok" if prices.is_usable(price, today) else "price_stale")
@@ -145,11 +154,13 @@ async def _view(db: AsyncSession, user: CurrentUser, trade_id: uuid.UUID) -> dic
 
 @router.post("/simulated/trades", response_model=TradeView,
              status_code=status.HTTP_201_CREATED)
-async def buy(body: TradeCreate, user: CurrentUser = Depends(require_simulation),
+async def buy(body: TradeCreate, user: CurrentUser = Depends(require_writer),
               db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
     try:
         subject = await trades.resolve(db, company_id=body.company_id, ticker=body.ticker,
                                        exchange=body.exchange)
+        # Not only in the quote, which a client could skip: a known newer close decides.
+        await prices.ensure_fresh(db, subject.listing, owner=user.owner, today=_today())
         trade = await trades.buy(db, user.owner, subject, origin=body.origin,
                                  origin_report_id=body.origin_report_id,
                                  expected=body.expected_price_date, today=_today())
@@ -160,9 +171,12 @@ async def buy(body: TradeCreate, user: CurrentUser = Depends(require_simulation)
 
 @router.post("/simulated/trades/{trade_id}/sell", response_model=TradeView)
 async def sell(trade_id: uuid.UUID, body: SellRequest,
-               user: CurrentUser = Depends(require_simulation),
+               user: CurrentUser = Depends(require_writer),
                db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
     try:
+        own = await trades.owned(db, user.owner, trade_id)
+        listing = (own.ticker, own.exchange)
+        await prices.ensure_fresh(db, listing, owner=user.owner, today=_today())
         await trades.sell(db, user.owner, trade_id, expected=body.expected_price_date,
                           today=_today())
     except trades.TradeError as exc:
@@ -171,7 +185,7 @@ async def sell(trade_id: uuid.UUID, body: SellRequest,
 
 
 @router.delete("/simulated/trades/{trade_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def undo_purchase(trade_id: uuid.UUID, user: CurrentUser = Depends(require_simulation),
+async def undo_purchase(trade_id: uuid.UUID, user: CurrentUser = Depends(require_writer),
                         db: AsyncSession = Depends(get_db)) -> Response:
     try:
         await trades.undo_purchase(db, user.owner, trade_id)
@@ -181,7 +195,7 @@ async def undo_purchase(trade_id: uuid.UUID, user: CurrentUser = Depends(require
 
 
 @router.delete("/simulated/trades/{trade_id}/sale", status_code=status.HTTP_204_NO_CONTENT)
-async def undo_sale(trade_id: uuid.UUID, user: CurrentUser = Depends(require_simulation),
+async def undo_sale(trade_id: uuid.UUID, user: CurrentUser = Depends(require_writer),
                     db: AsyncSession = Depends(get_db)) -> Response:
     try:
         await trades.undo_sale(db, user.owner, trade_id)

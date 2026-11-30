@@ -16,20 +16,13 @@ export function isAllowedPath(backendPath: string, prefixes: string[]): boolean 
   );
 }
 
-/** A path whose resolution could leave the prefix it was matched on. */
+/**
+ * The user proxy's paths are ids and plain words. Anything else is refused before it is
+ * joined: `fetch` drops tab, CR and LF and then resolves dot segments, so a segment such
+ * as ".%09." would walk out of the prefix it was matched on.
+ */
 export function hasUnsafeSegment(path: string[]): boolean {
-  return path.some((segment) => {
-    let s = segment;
-    // Twice: a double-encoded "%252e%252e" must not survive one decoding.
-    for (let i = 0; i < 2; i++) {
-      try {
-        s = decodeURIComponent(s);
-      } catch {
-        return true;
-      }
-    }
-    return s === "." || s === ".." || /[\/\\?#]/.test(s);
-  });
+  return path.some((segment) => !/^[A-Za-z0-9_-]+$/.test(segment));
 }
 
 // Only ASCII printable, non-control header-safe characters are forwarded as
@@ -41,10 +34,27 @@ export function sanitizeHeaderValue(value: string): string {
 export async function forwardToBackend(
   request: NextRequest,
   backendPath: string,
+  prefixes: string[],
   identityHeaders: Record<string, string>,
 ): Promise<NextResponse> {
   const base = process.env.BACKEND_API_BASE_URL ?? "http://localhost:8000";
   const basicAuth = process.env.BACKEND_BASIC_AUTH ?? "";
+  // The allow-list is applied to the path the request will really have: what was matched
+  // and what `fetch` resolves must be the same thing.
+  let target: URL;
+  try {
+    target = new URL(`${base}${backendPath}${request.nextUrl.search}`);
+  } catch {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+  if (
+    target.origin !== new URL(base).origin ||
+    /%2e|%2f|%5c|\\/i.test(target.pathname) ||
+    !isAllowedPath(target.pathname, prefixes)
+  ) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...identityHeaders,
@@ -62,7 +72,7 @@ export async function forwardToBackend(
 
   let backendRes: Response;
   try {
-    backendRes = await fetch(`${base}${backendPath}${request.nextUrl.search}`, {
+    backendRes = await fetch(target, {
       method: request.method,
       headers,
       body: body ?? undefined,

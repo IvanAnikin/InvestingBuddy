@@ -55,7 +55,7 @@ async function handle(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  return forwardToBackend(request, backendPath, {
+  return forwardToBackend(request, backendPath, ALLOWED_PREFIXES, {
     "X-IB-User-Email": sanitizeHeaderValue(session.email),
     "X-IB-User-Role": session.role,
   });

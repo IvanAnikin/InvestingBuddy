@@ -24,7 +24,9 @@ from app.services.simulated import prices
 from app.services.simulated.performance import Listing, Series, Trade
 
 MAX_TRADES_PER_OWNER = 200
-MAX_PURCHASES_PER_HOUR = 60
+#: An undo is for a mistake, not for an outcome: until a newer close is on record, and at
+#: most this long (a sold listing is no longer refreshed, so no newer close may ever come).
+UNDO_WINDOW = timedelta(hours=24)
 APPROVED = "approved_internal"
 
 
@@ -135,11 +137,10 @@ async def buy(db: AsyncSession, owner: str, subject: Subject, *, origin: str,
     price = _usable(await prices.last_price(db, subject.listing), expected, today)
     if await open_trade(db, owner, subject.listing) is not None:
         raise TradeError(409, "already_open")
-    total, recent = (await db.execute(
-        sa.select(sa.func.count(), sa.func.count().filter(
-            SimulatedTrade.created_at >= _now() - timedelta(hours=1)))
-        .select_from(SimulatedTrade).where(SimulatedTrade.owner_key == owner))).one()
-    if total >= MAX_TRADES_PER_OWNER or recent >= MAX_PURCHASES_PER_HOUR:
+    total = (await db.execute(
+        sa.select(sa.func.count()).select_from(SimulatedTrade)
+        .where(SimulatedTrade.owner_key == owner))).scalar_one()
+    if total >= MAX_TRADES_PER_OWNER:
         raise TradeError(429, "limit_reached")
     if origin_report_id is not None and await db.get(Report, origin_report_id) is None:
         origin_report_id = None
@@ -174,6 +175,13 @@ async def sell(db: AsyncSession, owner: str, trade_id: uuid.UUID, *, expected: d
     return trade
 
 
+def _within_undo(at: datetime | None) -> bool:
+    if at is None:
+        return False
+    stamp = at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+    return _now() - stamp <= UNDO_WINDOW
+
+
 async def _newer_close(db: AsyncSession, trade: SimulatedTrade, day: date) -> bool:
     newest = (await db.execute(sa.select(sa.func.max(SecurityDailyPrice.price_date)).where(
         SecurityDailyPrice.ticker == trade.ticker,
@@ -183,9 +191,10 @@ async def _newer_close(db: AsyncSession, trade: SimulatedTrade, day: date) -> bo
 
 
 async def undo_purchase(db: AsyncSession, owner: str, trade_id: uuid.UUID) -> None:
-    """Only until a newer close is on record: later, a loss could be deleted away."""
+    """Only as a correction (``UNDO_WINDOW``): later, a loss could be deleted away."""
     trade = await owned(db, owner, trade_id, lock=True)
-    if trade.exit_date is not None or await _newer_close(db, trade, trade.entry_date):
+    if (trade.exit_date is not None or not _within_undo(trade.created_at)
+            or await _newer_close(db, trade, trade.entry_date)):
         raise TradeError(409, "too_late")
     await db.delete(trade)
     await db.commit()
@@ -195,7 +204,7 @@ async def undo_sale(db: AsyncSession, owner: str, trade_id: uuid.UUID) -> None:
     trade = await owned(db, owner, trade_id, lock=True)
     if trade.exit_date is None:
         raise TradeError(409, "not_sold")
-    if await _newer_close(db, trade, trade.exit_date):
+    if not _within_undo(trade.closed_at) or await _newer_close(db, trade, trade.exit_date):
         raise TradeError(409, "too_late")
     if await open_trade(db, owner, (trade.ticker, trade.exchange)) is not None:
         raise TradeError(409, "already_open")
@@ -242,9 +251,10 @@ def view(row: SimulatedTrade, result: perf.TradeResult, series: Series | None,
         "origin": row.origin, "created_at": row.created_at, "open": result.open,
         "ret": result.ret, "value": result.value, "as_of": result.as_of,
         "last_close": last_close, "stale": result.stale,
-        "can_undo_purchase": bool(result.open and last_day
-                                  and last_day <= row.entry_date),
+        "can_undo_purchase": bool(result.open and last_day and last_day <= row.entry_date
+                                  and _within_undo(row.created_at)),
         "can_undo_sale": bool(row.exit_date and last_day and last_day <= row.exit_date
+                              and _within_undo(row.closed_at)
                               and listing not in open_listings),
     }
 
@@ -277,6 +287,6 @@ async def newest_report(db: AsyncSession, company_id: uuid.UUID | None, role: st
     return (await db.execute(stmt.limit(1))).scalars().first()
 
 
-__all__ = ["MAX_PURCHASES_PER_HOUR", "MAX_TRADES_PER_OWNER", "Subject", "TradeError",
+__all__ = ["MAX_TRADES_PER_OWNER", "UNDO_WINDOW", "Subject", "TradeError",
            "as_trade", "buy", "last_closes", "newest_report", "open_trade", "owned",
            "resolve", "search", "sell", "trades_of", "undo_purchase", "undo_sale", "views"]

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { dayLabel } from "@/lib/simulatedApi";
 
 /**
@@ -12,7 +12,8 @@ import { dayLabel } from "@/lib/simulatedApi";
 export type ChartPoint = { d: string; v: number };
 export type ChartMark = { d: string; kind: "purchase" | "sale"; label: string };
 
-const W = 720;
+/** Until the real width is measured; then one unit is one pixel, so text keeps its size. */
+const DEFAULT_W = 720;
 const H = 260;
 const PAD = { l: 56, r: 16, t: 14, b: 26 };
 
@@ -51,7 +52,21 @@ export default function LineChart({
   testId?: string;
 }) {
   const [active, setActive] = useState<number | null>(null);
+  const [W, setW] = useState(DEFAULT_W);
+  const figure = useRef<HTMLElement | null>(null);
   const descId = useId();
+
+  useEffect(() => {
+    const el = figure.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const width = Math.round(entry.contentRect.width);
+      if (width > 0) setW(width);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+    // Re-observed when the chart appears: with under two points there is no figure.
+  }, [points.length < 2]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (points.length < 2) {
     return (
@@ -121,7 +136,7 @@ export default function LineChart({
   const mid = points[Math.floor(points.length / 2)];
 
   return (
-    <figure className="relative" data-testid={testId}>
+    <figure ref={figure} className="relative" data-testid={testId}>
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className="w-full touch-pan-y rounded-md focus-visible:outline-2 focus-visible:outline-[color:var(--ib-accent)]"
@@ -159,7 +174,7 @@ export default function LineChart({
             fill="var(--ib-ink-3)"
             textAnchor={i === 0 ? "start" : i === 2 ? "end" : "middle"}
           >
-            {i === 1 && points.length < 5 ? "" : dayLabel(p.d)}
+            {i === 1 && (points.length < 5 || W < 420) ? "" : dayLabel(p.d)}
           </text>
         ))}
         <path d={path} fill="none" stroke="var(--ib-accent)" strokeWidth="2" strokeLinejoin="round" />

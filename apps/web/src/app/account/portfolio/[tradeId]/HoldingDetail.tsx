@@ -142,7 +142,7 @@ export default function HoldingDetail({ tradeId }: { tradeId: string }) {
           {current?.open ? (
             <TradeAction
               kind="sale"
-              target={{ ticker: current.ticker, exchange: current.exchange }}
+              target={{ trade_id: current.id }}
               tradeId={current.id}
               onDone={() => void load()}
               className={button}

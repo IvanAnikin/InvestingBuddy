@@ -518,3 +518,11 @@ To investigate before public launch:
 - Difference between research, education and regulated financial advice
 
 Do not launch publicly before legal review.
+
+## Roles and the two proxies (V3.22, ADR-124)
+
+- Roles: **admin** (`ADMIN_ALLOWED_EMAILS`) and **member** (`MEMBER_ALLOWED_EMAILS`); none otherwise. `session.allowed` means admin.
+- `src/proxy.ts` denies by default: a member opens only `/account*`, `/research`, `/research/reports*` and `/api/me/proxy*`. A new gated section must be added to its matcher.
+- `/api/admin/proxy` (admins; `X-IB-Admin-*`) and `/api/me/proxy` (any role; `X-IB-User-*`, `/api/v1/me` only). A backend route sits behind exactly one of them (contract test). The allow-list is applied to the resolved URL.
+- Research pages read with a server credential. Any new one a member may open must read through `lib/researchAccess.ts`.
+- The portfolio is private data: owner hash, 404 for others, never in public tables, prompts, search queries or audit logs.

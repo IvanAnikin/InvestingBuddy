@@ -111,7 +111,7 @@ async function handle(
   if (session.name) {
     headers["X-IB-Admin-Name"] = sanitizeHeaderValue(session.name);
   }
-  return forwardToBackend(request, backendPath, headers);
+  return forwardToBackend(request, backendPath, ALLOWED_PREFIXES, headers);
 }
 
 export const GET = (

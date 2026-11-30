@@ -1109,6 +1109,9 @@ class Settings(BaseSettings):
     # (20 calls a day, shared with reports and discovery); raise it on a paid plan.
     v3_simulated_price_refresh_enabled: bool = True
     v3_simulated_price_daily_calls: int = Field(default=12, ge=0, le=1000)
+    # V3.22 — the ceiling of provider calls a day that users' own quotes, purchases and
+    # sales may cause (one per listing and 6 h at most; counted per process).
+    v3_simulated_quote_daily_calls: int = Field(default=20, ge=0, le=100_000)
     # V3.21.6 (ADR-113) — trade press by electricity layer: the 6-hourly `trade_press_poll`
     # periodic task over nine RSS feeds (robots-checked, conditional GET, host-pinned,
     # 2 MB cap), stored as T4 theme documents (title + 600-char feed summary + link only);

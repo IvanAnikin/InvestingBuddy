@@ -52,6 +52,14 @@ test.describe("V3.22 — roles", () => {
       "/api/me/proxy/api/v1/me/%252e%252e/reports",
       "/api/me/proxy/api/v1/me%2f..%2freports",
       "/api/me/proxy/api/v1/metrics",
+      // `fetch` drops tab, CR and LF before it resolves dot segments.
+      ...["%09", "%0a", "%0d"].flatMap((c) => [
+        `/api/me/proxy/api/v1/me/.${c}./reports`,
+        `/api/me/proxy/api/v1/me/%2e${c}%2e/reports`,
+        `/api/me/proxy/api/v1/me/${c}../reports`,
+      ]),
+      "/api/me/proxy/api/v1/me/..%5creports",
+      "/api/me/proxy/api/v1/me/x%3f/../../reports",
     ]) {
       expect((await page.request.get(path)).status(), path).toBe(404);
     }
@@ -153,7 +161,7 @@ test.describe("V3.22 — the portfolio", () => {
     expect(sent.filter((s) => s.url.endsWith("/sell"))).toHaveLength(0);
     await page.getByTestId("row-sell-confirm").click();
     await expect.poll(() => sent.length).toBe(2);
-    expect(sent[0].body).toEqual({ ticker: "BET", exchange: "US" });
+    expect(sent[0].body).toEqual({ trade_id: "b2000000-0000-4000-8000-0000000022b2" });
     expect(sent[1].url).toContain("/simulated/trades/b2000000-0000-4000-8000-0000000022b2/sell");
     expect(sent[1].body).toEqual({ expected_price_date: "2026-11-27" });
     await expect(page.getByTestId("row-sell-error")).toHaveCount(0);

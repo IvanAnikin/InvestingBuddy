@@ -2781,3 +2781,16 @@ Never commit directly to `main` once deployment is active.
 - [ ] Key Vault secrets populated (`database-url`, `secret-key`, `openai-api-key`, `staging-basic-auth`)
 - [ ] `alembic upgrade head` run on staging DB
 - [ ] Staging smoke tests pass
+
+## V3.22 settings (ADR-124)
+
+| Setting | App | Default | Meaning |
+|---|---|---|---|
+| `MEMBER_ALLOWED_EMAILS` | web | empty | Comma-separated verified GitHub primary e-mails with the member role. An address also in `ADMIN_ALLOWED_EMAILS` is an admin. Read on each request: removal takes effect at once (after the app restarts with the new setting). |
+| `V3_SIMULATED_PORTFOLIO_ENABLED` | api | `true` | `/api/v1/me/simulated` and the simulate buttons |
+| `V3_SIMULATED_PRICE_REFRESH_ENABLED` | api | `true` | Daily price refresh for open simulated trades (needs the durable worker and periodic tasks) |
+| `V3_SIMULATED_PRICE_DAILY_CALLS` | api | `12` | Its provider calls a day |
+| `V3_SIMULATED_QUOTE_DAILY_CALLS` | api | `20` | Provider calls a day caused by users (15 per person), per process |
+
+EODHD's free plan allows 20 calls a day and one year of history, shared with reports and
+discovery; raise both caps on a paid plan. Migrations 065 and 066 run at container start.

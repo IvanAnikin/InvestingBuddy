@@ -61,12 +61,17 @@ RESULT_TYPE = "simulated_price_refresh_result"
 #: permits one more call).
 _attempted: dict[Listing, float] = {}
 _locks: dict[Listing, asyncio.Lock] = {}
+#: (day, owner or "") -> provider calls users caused that day, in this process.
+_spent: dict[tuple[date, str], int] = {}
+#: No one person may use more than this share of the day's user calls.
+CALLS_PER_OWNER = 15
 
 
 def reset_state() -> None:
     """For tests."""
     _attempted.clear()
     _locks.clear()
+    _spent.clear()
 
 
 def listing_key(ticker: str, exchange: str | None) -> Listing:
@@ -140,7 +145,8 @@ async def _window_start(db: AsyncSession, listing: Listing, today: date) -> date
 
 
 def _bars(history: Any, today: date) -> list[tuple[date, float, float]]:
-    """(day, close, adjusted) ascending. All adjusted, or all raw: never a mix."""
+    """(day, close, adjusted) ascending. One basis: a bar without an adjusted close is left
+    out, and raw closes stand in only when the answer has no adjusted one at all."""
     raw: dict[date, float] = {}
     adj: dict[date, float] = {}
     for p in history.price_points:
@@ -155,8 +161,8 @@ def _bars(history: Any, today: date) -> list[tuple[date, float, float]]:
         raw[day] = float(close)
         if isinstance(adjusted, (int, float)) and math.isfinite(adjusted) and adjusted > 0:
             adj[day] = float(adjusted)
-    basis = adj if len(adj) == len(raw) else raw
-    return [(d, raw[d], basis[d]) for d in sorted(raw)]
+    basis = adj or raw
+    return [(d, raw[d], basis[d]) for d in sorted(basis)]
 
 
 async def store_bars(db: AsyncSession, listing: Listing,
@@ -236,6 +242,11 @@ async def fetch_and_store(db: AsyncSession, listing: Listing, *, today: date) ->
     held = await _stored_last_day(db, listing)
     if held is not None and bars[-1][0] < held:
         return "older_than_stored"  # a lagging answer never takes days away
+    if held is not None and bars[0][0] > held and (today - bars[0][0]).days < 300:
+        # A fragment, not the window asked for: it would leave nothing to rescale the
+        # stored history with. Only a provider that really reaches back no further (the
+        # free plan's one year) may replace it.
+        return "fragment"
     try:
         await store_bars(
             db, listing, bars,
@@ -247,9 +258,24 @@ async def fetch_and_store(db: AsyncSession, listing: Listing, *, today: date) ->
     return "ok"
 
 
-async def ensure_fresh(db: AsyncSession, listing: Listing, *, today: date,
+def _may_spend(owner: str, today: date) -> bool:
+    """Count one user-caused provider call against the day's and the person's budget."""
+    for key in [k for k in _spent if k[0] != today]:
+        del _spent[key]
+    total, own = _spent.get((today, ""), 0), _spent.get((today, owner), 0)
+    if total >= settings.v3_simulated_quote_daily_calls or own >= CALLS_PER_OWNER:
+        return False
+    _spent[(today, "")], _spent[(today, owner)] = total + 1, own + 1
+    return True
+
+
+async def ensure_fresh(db: AsyncSession, listing: Listing, *, owner: str, today: date,
                        ) -> LastPrice | None:
-    """The newest stored close, asking the provider first when a newer one should exist."""
+    """The newest stored close, asking the provider first when a newer one should exist.
+
+    Ends the caller's transaction: no connection is held while waiting for the lock or the
+    provider, so a slow provider cannot drain the pool. Load rows AFTER this call."""
+    await db.rollback()
     lock = _locks.setdefault(listing, asyncio.Lock())
     async with lock:
         price = await last_price(db, listing)
@@ -257,6 +283,8 @@ async def ensure_fresh(db: AsyncSession, listing: Listing, *, today: date,
             return price
         tried = _attempted.get(listing)
         if tried is not None and time.monotonic() - tried < RETRY_AFTER_SECONDS:
+            return price
+        if not _may_spend(owner, today):
             return price
         await fetch_and_store(db, listing, today=today)
         return await last_price(db, listing)
@@ -278,9 +306,11 @@ async def due_listings(db: AsyncSession, *, today: date, limit: int) -> list[Lis
                               newest.c.e == SimulatedTrade.exchange), isouter=True)
         .where(SimulatedTrade.exit_date.is_(None)).distinct())).all()
     expected = latest_expected_day(today)
-    waiting = [(str(got or ""), (t, e)) for t, e, day, got in rows
-               if day is None or day < expected]
-    return [listing for _, listing in sorted(waiting)[:max(0, limit)]]
+    # A listing that failed in this process goes behind the ones not tried since, so a few
+    # dead symbols cannot use up the cap every day.
+    waiting = [(_attempted.get((t, e), 0.0), str(got or ""), (t, e))
+               for t, e, day, got in rows if day is None or day < expected]
+    return [listing for *_, listing in sorted(waiting)[:max(0, limit)]]
 
 
 async def refresh_due(db: AsyncSession, *, today: date, limit: int) -> dict[str, int]:

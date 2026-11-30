@@ -94,6 +94,7 @@ def provider(monkeypatch):  # noqa: ANN001, ANN201
     monkeypatch.setattr(api, "_today", lambda: TODAY)
     prices.reset_state()
     api._quotes.clear()
+    api._writes.clear()
     yield p
     prices.reset_state()
 
@@ -416,7 +417,7 @@ async def test_without_an_overlap_the_old_basis_is_dropped(maker) -> None:  # no
     assert list(series.days) == [date(2026, 11, 3)]
 
 
-async def test_a_partly_adjusted_answer_uses_raw_closes_throughout() -> None:
+async def test_a_bar_without_an_adjusted_close_is_left_out_and_bases_never_mix() -> None:
     h = SimpleNamespace(price_points=[
         SimpleNamespace(date="2026-11-02", close=10, adjusted_close=5),
         SimpleNamespace(date="2026-11-03", close=11, adjusted_close=None),
@@ -424,8 +425,89 @@ async def test_a_partly_adjusted_answer_uses_raw_closes_throughout() -> None:
         SimpleNamespace(date="2026-11-05", close=0, adjusted_close=1),
         SimpleNamespace(date="2027-01-01", close=9, adjusted_close=9),
         SimpleNamespace(date="bad", close=9, adjusted_close=9)])
-    assert prices._bars(h, TODAY) == [(date(2026, 11, 2), 10.0, 10.0),
-                                      (date(2026, 11, 3), 11.0, 11.0)]
+    assert prices._bars(h, TODAY) == [(date(2026, 11, 2), 10.0, 5.0)]
+    raw = SimpleNamespace(price_points=[
+        SimpleNamespace(date="2026-11-02", close=10, adjusted_close=None),
+        SimpleNamespace(date="2026-11-03", close=11, adjusted_close=0)])
+    assert [b[2] for b in prices._bars(raw, TODAY)] == [10.0, 11.0]
+
+
+async def test_a_fragment_never_replaces_the_history(maker, provider) -> None:  # noqa: ANN001
+    await _store(maker, [(date(2026, 11, 2), 10, 10), (date(2026, 11, 10), 11, 11)])
+    provider.bars = [(date(2026, 11, 24), 12.0, 12.0)]
+    async with maker() as s:
+        assert await prices.fetch_and_store(s, LISTING, today=TODAY) == "fragment"
+        assert len((await prices.series_for(s, [LISTING]))[LISTING].days) == 2
+
+
+async def test_users_calls_are_capped_per_day_and_per_person(client, maker, provider, monkeypatch) -> None:  # noqa: ANN001, E501
+    monkeypatch.setattr(settings, "v3_simulated_quote_daily_calls", 3)
+    ids = [uuid.uuid4() for _ in range(5)]
+    async with maker() as s:
+        for n, cid in enumerate(ids):
+            s.add(Company(id=cid, ticker=f"C{n}", exchange="US", name=f"C{n}"))
+        await s.commit()
+    states = [(await _quote(client, cid))["state"] for cid in ids]
+    assert len(provider.calls) == 3 and states[3:] == ["price_unavailable"] * 2
+
+
+async def test_a_skipped_quote_cannot_fill_at_an_old_close(client, company, maker, provider) -> None:  # noqa: ANN001, E501
+    await _store(maker, [(date(2026, 11, 19), 5, 5)])  # known, six days old, "usable"
+    r = await _buy(client, company, expected="2026-11-19")
+    assert (r.status_code, r.json()["detail"]) == (409, "price_changed")
+    assert len(provider.calls) == 1
+
+
+async def test_writes_are_limited_also_when_undone(client, company) -> None:  # noqa: ANN001
+    codes = []
+    for _ in range(api.WRITES_PER_HOUR // 2 + 1):
+        await _quote(client, company) if not codes else None
+        r = await _buy(client, company)
+        codes.append(r.status_code)
+        if r.status_code == 201:
+            await client.delete(f"{BASE}/trades/{r.json()['id']}", headers=ME)
+    assert codes[-1] == 429
+
+
+async def test_undo_ends_after_a_day_even_without_a_newer_close(client, company, maker) -> None:  # noqa: ANN001, E501
+    tid = await _bought(client, company)
+    sold = await client.post(f"{BASE}/trades/{tid}/sell", headers=ME,
+                             json={"expected_price_date": "2026-11-24"})
+    assert sold.json()["can_undo_sale"]
+    async with maker() as s:
+        row = (await s.execute(select(SimulatedTrade))).scalar_one()
+        row.closed_at = datetime.now(timezone.utc) - timedelta(hours=25)
+        await s.commit()
+    view = (await client.get(f"{BASE}/portfolio", headers=ME)).json()["trades"][0]
+    assert view["can_undo_sale"] is False
+    r = await client.delete(f"{BASE}/trades/{tid}/sale", headers=ME)
+    assert (r.status_code, r.json()["detail"]) == (409, "too_late")
+
+
+async def test_a_position_is_sellable_by_its_own_id(client, maker, provider) -> None:  # noqa: ANN001
+    cid = uuid.uuid4()
+    async with maker() as s:
+        s.add(Company(id=cid, ticker="VOLV B", exchange="ST", name="Volvo"))
+        await s.commit()
+    tid = await _bought(client, cid)
+    r = await client.post(f"{BASE}/quote", headers=ME, json={"trade_id": tid})
+    assert r.json()["open_trade_id"] == tid and r.json()["currency"] == "SEK"
+    assert (await client.post(f"{BASE}/quote", headers=OTHER,
+                              json={"trade_id": tid})).status_code == 404
+
+
+async def test_a_failing_listing_does_not_use_the_cap_first_every_day(client, company, maker, provider) -> None:  # noqa: ANN001, E501
+    await _bought(client, company)
+    async with maker() as s:
+        row = (await s.execute(select(SimulatedTrade))).scalar_one()
+        values = {c.key: getattr(row, c.key) for c in SimulatedTrade.__table__.columns}
+        for t in ("AA", "BB"):
+            s.add(SimulatedTrade(**{**values, "id": uuid.uuid4(), "ticker": t}))
+        await s.commit()
+    provider.error = EodhdNotFoundError("gone")
+    async with maker() as s:
+        await prices.refresh_due(s, today=TODAY, limit=1)
+        assert (await prices.due_listings(s, today=TODAY, limit=1)) == [("BB", "US")]
 
 
 async def test_a_lagging_answer_never_takes_days_away(maker, provider) -> None:  # noqa: ANN001

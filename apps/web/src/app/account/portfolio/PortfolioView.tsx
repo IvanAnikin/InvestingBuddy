@@ -69,6 +69,8 @@ export default function PortfolioView({ initial }: { initial: string | null }) {
   const [range, setRange] = useState<(typeof RANGES)[number]>(RANGES[3]);
   const [byValue, setByValue] = useState(false);
   const request = useRef(0);
+  /** The ticks as they are NOW, for an answer that arrives after more of them. */
+  const ticked = useRef<Set<string>>(new Set());
 
   const trades = useMemo(() => portfolio?.trades ?? [], [portfolio]);
 
@@ -102,6 +104,7 @@ export default function PortfolioView({ initial }: { initial: string | null }) {
         if (cancelled) return;
         const ids = fromUrl(initial, p.trades);
         setPortfolio(p);
+        ticked.current = ids;
         setSelected(ids);
         await loadPerformance(ids, p.trades);
       } catch (e: unknown) {
@@ -117,6 +120,7 @@ export default function PortfolioView({ initial }: { initial: string | null }) {
   const select = useCallback(
     (ids: Set<string>) => {
       setError(null);
+      ticked.current = ids;
       setSelected(ids);
       toUrl(ids, trades);
       void loadPerformance(ids, trades);
@@ -130,16 +134,17 @@ export default function PortfolioView({ initial }: { initial: string | null }) {
       const p = await getPortfolio();
       const before = new Set(trades.map((x) => x.id));
       const ids = new Set(
-        p.trades.filter((x) => selected.has(x.id) || !before.has(x.id)).map((x) => x.id),
+        p.trades.filter((x) => ticked.current.has(x.id) || !before.has(x.id)).map((x) => x.id),
       );
       setPortfolio(p);
+      ticked.current = ids;
       setSelected(ids);
       toUrl(ids, p.trades);
       await loadPerformance(ids, p.trades);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Could not load the portfolio.");
     }
-  }, [trades, selected, loadPerformance]);
+  }, [trades, loadPerformance]);
 
   async function act(action: () => Promise<void>) {
     setError(null);
@@ -430,7 +435,7 @@ export default function PortfolioView({ initial }: { initial: string | null }) {
                           {t.open && (
                             <TradeAction
                               kind="sale"
-                              target={{ ticker: t.ticker, exchange: t.exchange }}
+                              target={{ trade_id: t.id }}
                               tradeId={t.id}
                               onDone={() => void reload()}
                               className={small}
