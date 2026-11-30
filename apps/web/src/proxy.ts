@@ -40,6 +40,12 @@
 // changes without anyone reading this line again. Naming them costs nothing
 // and makes the boundary state what it means.
 //
+// MEMBERS (V3.22)
+// ---------------
+// A member (MEMBER_ALLOWED_EMAILS) reaches /account and the research READING pages
+// listed in MEMBER_PATHS, plus /api/me/proxy. Deny by default: a new /research page is
+// admin-only until it is named there. /api/me/proxy re-checks the role itself.
+//
 // Everything else — /, /login, /unauthorized, /api/auth/*, /api/version, and
 // all static/_next assets — is intentionally NOT matched and stays public. The
 // landing page at / is presentational: it renders no research and reads no
@@ -50,14 +56,29 @@ import type { NextRequest } from "next/server";
 import { SESSION_COOKIE, sessionFromToken } from "@/lib/auth/session";
 import { buildPublicUrl } from "@/lib/auth/url";
 
-const PROXY_API_PREFIX = "/api/admin/proxy";
+const API_PREFIXES = ["/api/admin/proxy", "/api/me/proxy"];
+
+/** The only gated paths a member may open. Segment-exact, like the API allow-lists. */
+const MEMBER_PATHS: { path: string; subtree: boolean }[] = [
+  { path: "/account", subtree: true },
+  { path: "/api/me/proxy", subtree: true },
+  { path: "/research", subtree: false },
+  { path: "/research/reports", subtree: true },
+];
+
+function memberMayOpen(pathname: string): boolean {
+  return MEMBER_PATHS.some(
+    ({ path, subtree }) =>
+      pathname === path || (subtree && pathname.startsWith(path + "/")),
+  );
+}
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname, search } = request.nextUrl;
   const token = request.cookies.get(SESSION_COOKIE)?.value;
   const session = await sessionFromToken(token);
 
-  const isApi = pathname.startsWith(PROXY_API_PREFIX);
+  const isApi = API_PREFIXES.some((p) => pathname.startsWith(p));
 
   if (!session) {
     if (isApi) {
@@ -74,10 +95,13 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (!session.allowed) {
+  const permitted =
+    session.role === "admin" ||
+    (session.role === "member" && memberMayOpen(pathname));
+  if (!permitted) {
     if (isApi) {
       return NextResponse.json(
-        { error: "This account is not authorized for admin access" },
+        { error: "This account is not authorized for this area" },
         { status: 403 },
       );
     }
@@ -92,6 +116,9 @@ export const config = {
     // The section ROOTS, named literally — see the note above.
     "/admin",
     "/research",
+    "/account",
+    "/account/:path*",
+    "/api/me/proxy/:path*",
     "/admin/:path*",
     "/research/:path*",
     "/api/admin/proxy/:path*",

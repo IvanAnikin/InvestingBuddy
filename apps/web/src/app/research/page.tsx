@@ -2,7 +2,9 @@ import Link from "next/link";
 import PrimaryCTA from "@/components/product/PrimaryCTA";
 import Surface from "@/components/product/Surface";
 import { classifyReports } from "@/components/research/reportResolution";
-import { fetchReports } from "@/lib/api";
+import { getServerSession } from "@/lib/auth/server";
+import { listReadableReports } from "@/lib/researchAccess";
+import type { AdminSession } from "@/lib/auth/session";
 import type { Report } from "@/types/api";
 import { reportCompanyLabel } from "@/components/research/reportView";
 import { formatDate } from "@/lib/format";
@@ -30,13 +32,15 @@ const ENTRY_POINTS = [
   },
 ];
 
-async function recentReports(): Promise<{
+async function recentReports(
+  viewer: AdminSession | null,
+): Promise<{
   items: Report[];
   total: number;
   error: string | null;
 }> {
   try {
-    const data = await fetchReports(50, 0);
+    const data = await listReadableReports(viewer, 50);
     // Show CURRENT research, the same thing the library leads with. The list
     // used to be every report newest-first, so a screening draft written by the
     // discovery scan could sit at the top of "recent research" looking exactly
@@ -58,7 +62,9 @@ async function recentReports(): Promise<{
 }
 
 export default async function ResearchHomePage() {
-  const { items, total, error } = await recentReports();
+  const session = await getServerSession();
+  const member = session?.role === "member";
+  const { items, total, error } = await recentReports(session);
 
   return (
     <div className="ib-fade-up">
@@ -67,13 +73,14 @@ export default async function ResearchHomePage() {
           Research workspace
         </h1>
         <p className="mt-3 text-base leading-relaxed text-[color:var(--ib-ink-2)]">
-          Start from a company you already have in mind, or from the idea behind
-          it. Everything you run lands in the research library with its evidence
-          attached.
+          {member
+            ? "Research a reviewer has approved for reading, with its evidence attached."
+            : "Start from a company you already have in mind, or from the idea behind it. Everything you run lands in the research library with its evidence attached."}
         </p>
       </header>
 
-      {/* Entry points */}
+      {/* Entry points — starting research is an admin's, not a member's. */}
+      {!member && (
       <div className="mt-10 grid gap-4 lg:grid-cols-2">
         {ENTRY_POINTS.map((entry) => (
           <Surface
@@ -97,6 +104,7 @@ export default async function ResearchHomePage() {
           </Surface>
         ))}
       </div>
+      )}
 
       {/* Recent research */}
       <section className="mt-14">
@@ -129,8 +137,9 @@ export default async function ResearchHomePage() {
         {!error && items.length === 0 && (
           <Surface className="mt-4 p-8 text-center">
             <p className="text-sm text-[color:var(--ib-ink-2)]">
-              Nothing researched yet.
+              {member ? "No report has been approved for reading yet." : "Nothing researched yet."}
             </p>
+            {!member && (<>
             <p className="mt-1 text-sm text-[color:var(--ib-ink-3)]">
               Run your first company analysis and it will appear here.
             </p>
@@ -139,6 +148,7 @@ export default async function ResearchHomePage() {
                 Analyze a company
               </PrimaryCTA>
             </div>
+            </>)}
           </Surface>
         )}
 
@@ -188,6 +198,7 @@ export default async function ResearchHomePage() {
         )}
       </section>
 
+      {!member && (<>
       {/* The admin surface is reachable from the navigation and the footer on
           every page. A research workspace does not need a content block about
           pipeline diagnostics — one quiet line is the right weight. */}
@@ -206,6 +217,7 @@ export default async function ResearchHomePage() {
         </Link>
         .
       </p>
+      </>)}
     </div>
   );
 }

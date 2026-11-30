@@ -9,8 +9,8 @@ export const metadata = {
   title: "Research — InvestingBuddy",
 };
 
-// The Proxy (src/proxy.ts) guarantees an authenticated, allowlisted admin has
-// reached any /research route — the same gate that protects /admin. The session
+// The Proxy (src/proxy.ts) guarantees an authenticated, allowlisted admin
+// (or, on the reading pages only, a member) has reached any /research route. The session
 // is read here only to render identity-dependent navigation.
 export const dynamic = "force-dynamic";
 
@@ -18,6 +18,12 @@ const NAV = [
   { href: "/research", label: "Research" },
   { href: "/research/company", label: "Analyze" },
   { href: "/research/discover", label: "Discovery" },
+  { href: "/research/reports", label: "Reports" },
+];
+
+/** A member reads approved research; starting and steering it stays with the admins. */
+const MEMBER_NAV = [
+  { href: "/research", label: "Research" },
   { href: "/research/reports", label: "Reports" },
 ];
 
@@ -35,20 +41,22 @@ export default async function ResearchLayout({
   children: ReactNode;
 }) {
   const session = await getServerSession();
+  const member = session?.role === "member";
 
   return (
     <div data-ib-surface="product" className="flex min-h-screen flex-col">
       <SkipLink />
       <PreviewDataNotice />
       <ProductNav
-        items={NAV}
+        items={member ? MEMBER_NAV : NAV}
         admin={Boolean(session?.allowed)}
         signedIn={Boolean(session)}
+        member={member}
       />
       <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-5 py-10 sm:px-8">
         {children}
       </main>
-      <ProductFooter admin={Boolean(session?.allowed)} />
+      <ProductFooter admin={Boolean(session?.allowed)} member={member} />
     </div>
   );
 }

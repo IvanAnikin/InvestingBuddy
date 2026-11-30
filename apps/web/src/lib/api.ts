@@ -191,13 +191,14 @@ export async function runAnalysis(
 export async function fetchReports(
   limit = 50,
   offset = 0,
-  options?: { companyId?: string | null },
+  options?: { companyId?: string | null; reviewStatus?: string | null },
 ): Promise<ReportList> {
   const params = new URLSearchParams({
     limit: String(limit),
     offset: String(offset),
   });
   if (options?.companyId) params.set("company_id", options.companyId);
+  if (options?.reviewStatus) params.set("review_status", options.reviewStatus);
   return apiFetch<ReportList>(`/api/v1/reports?${params.toString()}`);
 }
 

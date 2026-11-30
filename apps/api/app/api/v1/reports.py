@@ -35,6 +35,11 @@ async def list_reports(
             "the unfiltered global listing."
         ),
     ),
+    review_status: str | None = Query(
+        default=None,
+        pattern="^(draft|under_review|approved_internal|rejected_internal|needs_revision|archived)$",
+        description="Optional read filter on the human review status (V3.22: members).",
+    ),
     db: AsyncSession = Depends(get_db),
 ) -> ReportList:
     """List draft reports (admin/dev only). Not a public endpoint.
@@ -45,7 +50,7 @@ async def list_reports(
     behalf — ordering (newest first) and report content are unchanged.
     """
     reports, total = await report_service.list_reports(
-        db, limit=limit, offset=offset, company_id=company_id
+        db, limit=limit, offset=offset, company_id=company_id, review_status=review_status
     )
     return ReportList(items=[ReportRead.model_validate(r) for r in reports], total=total)
 

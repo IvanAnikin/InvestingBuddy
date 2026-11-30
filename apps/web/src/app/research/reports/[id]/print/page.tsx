@@ -10,7 +10,8 @@ import PrintButton from "@/components/research/report/PrintButton";
 import ProfessionalResearchReport from "@/components/research/report/ProfessionalResearchReport";
 import ResearchMemo from "@/components/research/report/ResearchMemo";
 import { readV3Research } from "@/components/research/v3Research";
-import { fetchReport } from "@/lib/api";
+import { getServerSession } from "@/lib/auth/server";
+import { readableReport } from "@/lib/researchAccess";
 
 export default async function ReportPrintPage({
   params,
@@ -21,12 +22,7 @@ export default async function ReportPrintPage({
 }) {
   const { id } = await params;
   const format = (await searchParams).format === "memo" ? "memo" : "report";
-  let report;
-  try {
-    report = await fetchReport(id);
-  } catch {
-    report = null;
-  }
+  const report = await readableReport(await getServerSession(), id);
   if (!report) notFound();
   const professional = readV3Research(report.source_summary_json)?.professionalResearch ?? null;
 
