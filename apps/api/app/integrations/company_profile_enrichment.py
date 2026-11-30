@@ -148,6 +148,7 @@ def enrich_company_profile(
     db_sector: str | None = None,
     db_industry: str | None = None,
     db_industry_raw: str | None = None,
+    db_tier: str | None = None,
     sic_code: str | int | None = None,
     sec_profile: CompanyProfileData | None = None,
     gleif_profile: CompanyProfileData | None = None,
@@ -197,6 +198,7 @@ def enrich_company_profile(
         stored_sector=db_sector,
         stored_industry=db_industry,
         stored_industry_raw=db_industry_raw,
+        stored_tier=db_tier,
     )
     out.sic_code = classification.sic_code
     out.sector = classification.sector

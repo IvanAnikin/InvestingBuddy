@@ -1619,10 +1619,13 @@ class Settings(BaseSettings):
     v3_enterprise_value_sec_debt_enabled: bool = True
     # V3.21.13 (ADR-123): read the newest earnings release (8-K Item 2.02, exhibit 99.1)
     # with the core filings; read the held filings' key passages before the Council
-    # (at most ten model calls); newest quarter + trailing twelve months from XBRL.
+    # (at most eleven model calls); newest quarter + trailing twelve months from XBRL.
     v3_results_release_enabled: bool = True
     v3_held_reading_enabled: bool = True
     v3_latest_period_enabled: bool = True
+    # V3.21.14 (ADR-125): one model call per report proposes which findings answer an open
+    # gap; each proposal is checked deterministically before the gap closes.
+    v3_gap_answers_enabled: bool = True
     # V3.21.9 (ADR-118): link the researched company to the entity master (same rules as
     # the operator backfill, this one row only) before the SEC identity step.
     v3_research_entity_link_enabled: bool = True

@@ -195,15 +195,19 @@ async def _read_concept(cik: str, concept: str) -> tuple[bool, dict[str, Any] | 
 
 
 async def _revenue_facts(cik: str) -> tuple[bool, str | None, dict[str, dict]]:
-    """(any read ok, concept URL used, facts by end) for the first revenue concept with facts."""
+    """(any read ok, concept URL used, facts by end) of the revenue concept whose newest
+    fiscal year is newest (ADR-125): an issuer that changed tags keeps the abandoned one,
+    and the first concept with facts would chart its last year for ever. At one year end
+    the order of preference decides."""
     any_ok = False
+    best: tuple[str, str, dict[str, dict]] | None = None
     for concept in _REVENUE_CONCEPTS:
         ok, payload = await _read_concept(cik, concept)
         any_ok = any_ok or ok
         facts = annual_usd_facts_by_end(payload) if payload else {}
-        if facts:
-            return True, _concept_url(cik, concept), facts
-    return any_ok, None, {}
+        if facts and (best is None or max(facts) > best[0]):
+            best = (max(facts), _concept_url(cik, concept), facts)
+    return (True, best[1], best[2]) if best else (any_ok, None, {})
 
 
 async def _signed_facts(cik: str, concept: str) -> dict[str, dict]:

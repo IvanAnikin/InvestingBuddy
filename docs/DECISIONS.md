@@ -11291,3 +11291,32 @@ The admin proxy threw on every backend 204, so a successful delete (watchlist en
 - Migrations 065 and 066, additive. Flags `V3_SIMULATED_PORTFOLIO_ENABLED` and `V3_SIMULATED_PRICE_REFRESH_ENABLED` default on.
 - The percentage includes dividends, in the stock's own currency.
 - Before members are added: check the EODHD licence for showing prices to other users. Private use stays the condition (ADR-098).
+
+## ADR-125: Gaps Agree With Findings, and the Newest Quarter Is Stated First
+
+**Date:** 2026-11-30 · **Status:** Accepted (V3.21.14)
+**Trigger:** staging validation of ADR-123: run `60964bd7` and report `24bafd37` (Tactile, TCMD) against SEC filings.
+
+### Findings
+- **Growth.** LeMaitre (LMAT) tags revenue as `RevenueFromContractWithCustomerIncludingAssessedTax` since 2026, a concept that was not read. The run showed FY2025 +13.5%; nine months are +10.7% and the newest quarter +11.3%.
+- **Sector.** Tactile stayed "Technology" after the ADR-123 rule fix: the old `T6` estimate was stored on the company and read back as a source.
+- **Gaps.** "No company guidance … FY2026", "No Q3 2026 product-line split" and "no Adjusted EBITDA figure" stood beside findings that give all three. Reconciliation works on a reviewed field vocabulary, which has no product line or outlook.
+- **Synthesis.** Five editor sentences were refused as "states a figure". The check counted the word "quarter", so rule 4e ("say what the newest quarter did") could not be followed, and the synthesis did not say that quarterly profit fell.
+- **Catalysts.** The list began with two 10-Q/A amendments adding trading-plan disclosure. The 10-Q states the AffloVest Gen 6 clearance (April 2026) and launch (June 2026), and no read looked for them. Nor did one reach Note 8: a $40.0m revolver maturing 31 July 2028.
+
+### Decision
+1. The fourth revenue concept is read by discovery, the newest-period block and the report's annual chart. The chart takes the concept whose newest fiscal year is newest.
+2. A stored sector that is the platform's own estimate (`T6`) is recomputed from the words it was inferred from, and kept when they name no sector. A sourced sector is unchanged. Profile enrichment is told the stored tier.
+3. **Gap answers** (`pipeline/gap_answers.py`), after reconciliation and before the Chair: one model call proposes which findings answer which open gap, wholly or in part. A proposal is kept only when every finding exists and stands, the gap's period is stated, at least two distinctive terms are shared, a figure is stated where one is asked for, the finding is not itself a denial, and no non-issuer source is needed. A full answer closes the gap by naming its finding. Flag `V3_GAP_ANSWERS_ENABLED`.
+4. Period words ("the newest quarter", "nine months") and "510(k)" are not figures. Sentences lost to a figure are rewritten once, and each rewrite passes the same checks and may add no label.
+5. The synthesis opens with the newest quarter's direction for revenue, operating profit and net income: deterministic, from XBRL, in words.
+6. Catalysts list outlook and product or regulatory events first; a filing's administrative amendment appears only when nothing else is held.
+7. Held reading has a separate read for products and regulatory events, and a query for credit terms. At most eleven reads.
+
+### Not changed
+- Whether an answer means what the gap asks is the model's judgement; the checks bound it. Closures are listed in the report's `gap_answers` record.
+- An existing company's sector is corrected at its next research run, not in bulk.
+- Covenant ratios Tactile does not state stay a gap.
+
+### Consequences
+- Up to three more model calls per report and one more companyconcept read per US candidate. No migration. The flag defaults to on.

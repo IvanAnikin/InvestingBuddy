@@ -782,6 +782,8 @@ _REVENUE_CONCEPTS = (
     "RevenueFromContractWithCustomerExcludingAssessedTax",
     "Revenues",
     "SalesRevenueNet",
+    # ADR-125: LeMaitre (LMAT) tags its revenue only here since 2026.
+    "RevenueFromContractWithCustomerIncludingAssessedTax",
 )
 #: An annual figure covers 350–380 days; anything else is a quarter or a stub period.
 _ANNUAL_DAYS = (350, 380)

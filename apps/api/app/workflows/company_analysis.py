@@ -343,6 +343,7 @@ async def _apply_phase19_4_enrichment(
             db_sector=getattr(company, "sector", None) if company else None,
             db_industry=getattr(company, "industry", None) if company else None,
             db_industry_raw=getattr(company, "industry_raw", None) if company else None,
+            db_tier=getattr(company, "classification_tier", None) if company else None,
             sec_profile=profile,
             gleif_profile=gleif_profile,
         )

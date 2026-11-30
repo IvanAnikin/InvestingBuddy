@@ -343,6 +343,19 @@ def resolve_classification(
                 "(T6_model_estimate), not a sourced classification."
             )
 
+    # ADR-125: a stored sector that is the platform's OWN estimate (T6) is not a source.
+    # It is recomputed from the words it was inferred from, so a corrected rule takes
+    # effect: Tactile stayed "Technology" under SIC 3841 "Surgical & Medical
+    # Instruments" after the rule was fixed, because the old guess was read back as
+    # evidence. Kept when those words name no sector.
+    stored_estimate = (stored_tier or T5) == T6
+    if stored_estimate and not normalize_industry(stored_industry):
+        words = sic_description or stored_industry_raw or stored_industry
+        if sector_from_industry(words) or _sector_from_text(words):
+            stored_sector = None
+            stored_industry = words
+            out.sector_raw = None
+
     # ── Sector, when no industry resolved but a stored sector does ───────
     # A sector without an industry is a real and useful state: it selects a
     # sector-level playbook and asserts nothing about the narrower question.

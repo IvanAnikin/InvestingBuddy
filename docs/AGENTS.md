@@ -1814,7 +1814,7 @@ reader takes its counts and status lines from it.
 After the investigation loop and before the Council, `pipeline/held_reading.py` reads
 passages of the subject's held primary documents that a report needs: interim profit,
 product lines, interim cash flow, debt and covenants, legal, capital returns, outlook,
-customer shares, then the topics of open gaps. It is bounded to ten write-ups and 300 s.
+customer shares, then the topics of open gaps. It is bounded to eleven write-ups and 300 s.
 Each write-up is the investigator's own (`LLMInvestigator.read_passages`), with its
 citation, subject and period checks; its gaps are dropped. Findings enter the ledger under
 the question. The run record is `v3_research.held_reading`.
@@ -2141,3 +2141,12 @@ statements view (`issuer_financials`):
   - Rule 3: "<Name>, a separate company …" is that company's.
   - The investigator (`_implicit_subject_verdict`) counts drops as
     `statements_subject_unresolved` / `statements_declared_other_company`.
+
+## Gap answers (ADR-125)
+
+After reconciliation and before the Chair, `pipeline/gap_answers.py` asks one model call which
+findings answer which open absence gap. The model only proposes: a proposal is kept when the
+findings exist and stand, name the gap's period, share at least two distinctive terms, state a
+figure where one is asked for and are not denials themselves. A full answer closes the gap by
+naming the finding; a partial one is shown as partly addressed. A failure leaves the gaps open.
+The run record is `v3_research.gap_answers`.

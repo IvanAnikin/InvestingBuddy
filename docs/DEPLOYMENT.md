@@ -787,8 +787,9 @@ No new flag, no migration.
 
 - `V3_ENTERPRISE_VALUE_SEC_DEBT_ENABLED` (default `true`): with no filed "total debt" fact, the EV block reads net-debt inputs from the SEC normaliser. Convertible notes count as debt when they are the only long-term debt tagged. It makes one companyfacts read per report, shared with the statements tool's one-hour cache.
 - `V3_RESULTS_RELEASE_ENABLED` (default `true`, ADR-123): the core filings step also reads the newest earnings release (8-K Item 2.02, exhibit 99.1).
-- `V3_HELD_READING_ENABLED` (default `true`, ADR-123): key passages of the held filings are read before the Council (at most ten model calls, five minutes).
+- `V3_HELD_READING_ENABLED` (default `true`, ADR-123): key passages of the held filings are read before the Council (at most eleven model calls, five minutes).
 - `V3_LATEST_PERIOD_ENABLED` (default `true`, ADR-123): the newest-period block and trailing-twelve-month figures for SEC filers.
+- `V3_GAP_ANSWERS_ENABLED` (default `true`, ADR-125): an open gap that the run's own findings answer is closed by naming the finding (one model call, checked deterministically).
 - `V3_RESEARCH_ENTITY_LINK_ENABLED` (default `true`): links the researched company to the entity master (same rules as the operator backfill, this row only), before the SEC identity step.
 - The growth check now prefers the newest 10-Q year-to-date pair over the annual pair. This needs no flag; `V3_DISCOVERY_SEC_REVENUE_GROWTH_ENABLED` still switches the whole check.
 
