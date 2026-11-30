@@ -24,12 +24,15 @@ export default function ProductNav({
   items,
   admin = false,
   signedIn = false,
+  member = false,
 }: {
   items: ProductNavItem[];
   /** True when the viewer is an allowlisted admin (adds the Admin entry). */
   admin?: boolean;
   /** True when a session exists (swaps "Sign in" for "Sign out"). */
   signedIn?: boolean;
+  /** V3.22 — a member reads research but does not start it. */
+  member?: boolean;
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -42,6 +45,7 @@ export default function ProductNav({
 
   const links = [
     ...items,
+    ...(admin || member ? [{ href: "/account", label: "My account" }] : []),
     ...(admin ? [{ href: "/admin", label: "Admin" }] : []),
   ];
 
@@ -85,12 +89,14 @@ export default function ProductNav({
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
+          {!member && (
           <Link
             href="/research/company"
-            className="hidden rounded-md border border-[color:var(--ib-line-strong)] px-3 py-1.5 text-sm font-medium text-[color:var(--ib-ink)] transition-colors hover:bg-[color:var(--ib-surface-raised)] sm:inline-block"
+            className="hidden rounded-md border border-[color:var(--ib-line-strong)] px-3 py-1.5 text-sm font-medium text-[color:var(--ib-ink)] transition-colors hover:bg-[color:var(--ib-surface-raised)] sm:inline-block md:hidden lg:inline-block"
           >
             Analyze a company
           </Link>
+          )}
           {signedIn ? (
             <form method="POST" action="/api/auth/signout">
               <button
@@ -140,6 +146,7 @@ export default function ProductNav({
                 </Link>
               </li>
             ))}
+            {!member && (
             <li>
               <Link
                 href="/research/company"
@@ -149,6 +156,7 @@ export default function ProductNav({
                 Analyze a company
               </Link>
             </li>
+            )}
           </ul>
         </nav>
       )}

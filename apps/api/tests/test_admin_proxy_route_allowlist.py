@@ -45,13 +45,16 @@ PROXY_ROUTE_FILE = (
     / "route.ts"
 )
 
+#: V3.22 (ADR-124) — the second proxy, for a signed-in user's own data.
+ME_PROXY_ROUTE_FILE = PROXY_ROUTE_FILE.parents[3] / "me" / "proxy" / "[...path]" / "route.ts"
+
 # Paths the browser never proxies: FastAPI's own docs/schema surface.
 _NOT_PROXIED = {"/api/docs", "/api/redoc", "/api/openapi.json", "/openapi.json"}
 
 
-def _allowed_prefixes() -> list[str]:
+def _allowed_prefixes(route_file: Path = PROXY_ROUTE_FILE) -> list[str]:
     """Parse ALLOWED_PREFIXES out of the Next.js proxy route file."""
-    source = PROXY_ROUTE_FILE.read_text(encoding="utf-8")
+    source = route_file.read_text(encoding="utf-8")
     match = re.search(
         r"const\s+ALLOWED_PREFIXES\s*=\s*\[(.*?)\]", source, flags=re.DOTALL
     )
@@ -90,7 +93,7 @@ pytestmark = pytest.mark.skipif(
 
 
 def test_every_mounted_api_route_is_reachable_through_the_admin_proxy() -> None:
-    prefixes = _allowed_prefixes()
+    prefixes = _allowed_prefixes() + _allowed_prefixes(ME_PROXY_ROUTE_FILE)
     orphans = [p for p in _mounted_paths() if not _is_allowed(p, prefixes)]
     assert not orphans, (
         "These backend routes are mounted but NOT allowed by the admin proxy — "
@@ -98,6 +101,22 @@ def test_every_mounted_api_route_is_reachable_through_the_admin_proxy() -> None:
         "their prefix to ALLOWED_PREFIXES in "
         "apps/web/src/app/api/admin/proxy/[...path]/route.ts: " + ", ".join(orphans)
     )
+
+
+def test_a_route_is_behind_exactly_one_proxy_and_members_reach_only_their_own() -> None:
+    """The user proxy carries members. It may reach /api/v1/me and nothing else, and the
+    admin proxy never reaches /api/v1/me (it sends the admin identity headers)."""
+    admin, me = _allowed_prefixes(), _allowed_prefixes(ME_PROXY_ROUTE_FILE)
+    assert me == ["/api/v1/me"]
+    both = [p for p in _mounted_paths() if _is_allowed(p, admin) and _is_allowed(p, me)]
+    assert both == []
+
+
+def test_the_user_proxy_never_sends_the_admin_identity() -> None:
+    code = "\n".join(line for line in ME_PROXY_ROUTE_FILE.read_text("utf-8").splitlines()
+                     if not line.lstrip().startswith("//"))
+    assert "X-IB-Admin" not in code
+    assert '"X-IB-User-Email"' in code and '"X-IB-User-Role"' in code
 
 
 def test_deep_field_review_paths_are_allowed() -> None:

@@ -15,6 +15,8 @@ export { expect };
 
 /** The single allowlisted admin email configured for e2e. */
 export const ADMIN_EMAIL = "test-admin@example.com";
+/** V3.22 — an allowlisted member: own account and approved research only. */
+export const MEMBER_EMAIL = "test-member@example.com";
 /** An authenticated-but-NOT-allowlisted email (for 403 / /unauthorized paths). */
 export const OUTSIDER_EMAIL = "outsider@example.com";
 
@@ -32,6 +34,10 @@ export async function signIn(page: Page, email: string): Promise<void> {
 
 export async function signInAsAdmin(page: Page): Promise<void> {
   await signIn(page, ADMIN_EMAIL);
+}
+
+export async function signInAsMember(page: Page): Promise<void> {
+  await signIn(page, MEMBER_EMAIL);
 }
 
 export async function signOut(page: Page): Promise<void> {

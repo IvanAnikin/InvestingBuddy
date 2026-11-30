@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE, sessionFromToken } from "@/lib/auth/session";
+import {
+  forwardToBackend,
+  isAllowedPath,
+  sanitizeHeaderValue,
+} from "@/lib/backendProxy";
 
 // This route handler proxies requests from the browser to the protected FastAPI
 // backend.  The Authorization header is added server-side so credentials are
@@ -21,15 +26,11 @@ import { SESSION_COOKIE, sessionFromToken } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
-const BACKEND_URL =
-  process.env.BACKEND_API_BASE_URL ?? "http://localhost:8000";
-const BACKEND_BASIC_AUTH = process.env.BACKEND_BASIC_AUTH ?? "";
-
 // Allowlist: only forward to known backend path prefixes.
 // A request whose resolved backend path does not start with one of these
 // receives a 404 from the proxy — the backend is never contacted.
 //
-// IMPORTANT: matching is on a full path SEGMENT (see isAllowed below), so a
+// IMPORTANT: matching is on a full path SEGMENT (isAllowedPath), so a
 // prefix never covers a sibling that merely shares a string prefix:
 // "/api/v1/discovery" does NOT allow "/api/v1/discovery-runs". Every backend
 // router mounted in apps/api/app/main.py needs its OWN entry here, otherwise
@@ -74,21 +75,6 @@ const ALLOWED_PREFIXES = [
   "/api/v1/monitoring",
 ];
 
-function isAllowed(backendPath: string): boolean {
-  return ALLOWED_PREFIXES.some(
-    (prefix) =>
-      backendPath === prefix ||
-      backendPath.startsWith(prefix + "/") ||
-      backendPath.startsWith(prefix + "?"),
-  );
-}
-
-// Only ASCII printable, non-control header-safe characters are forwarded as
-// identity headers to the backend (defends against header injection / CRLF).
-function sanitizeHeaderValue(value: string): string {
-  return value.replace(/[^\x20-\x7E]/g, "").slice(0, 320);
-}
-
 async function handle(
   request: NextRequest,
   params: Promise<{ path: string[] }>,
@@ -113,55 +99,19 @@ async function handle(
   const backendPath = "/" + path.join("/");
 
   // 2. Validate the proxied path against the allowlist.
-  if (!isAllowed(backendPath)) {
+  if (!isAllowedPath(backendPath, ALLOWED_PREFIXES)) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
-
-  const backendUrl = `${BACKEND_URL}${backendPath}${request.nextUrl.search}`;
 
   // 3. Attach backend Basic Auth + non-sensitive admin identity headers.
   //    The auth-provider session token is NEVER forwarded to the backend.
   const headers: Record<string, string> = {
-    "Content-Type": "application/json",
     "X-IB-Admin-Email": sanitizeHeaderValue(session.email),
   };
   if (session.name) {
     headers["X-IB-Admin-Name"] = sanitizeHeaderValue(session.name);
   }
-  if (BACKEND_BASIC_AUTH) {
-    headers["Authorization"] = `Basic ${btoa(BACKEND_BASIC_AUTH)}`;
-  }
-
-  const method = request.method;
-  let body: string | null = null;
-  if (["POST", "PUT", "PATCH"].includes(method)) {
-    try {
-      body = await request.text();
-    } catch {
-      body = null;
-    }
-  }
-
-  let backendRes: Response;
-  try {
-    backendRes = await fetch(backendUrl, {
-      method,
-      headers,
-      body: body ?? undefined,
-    });
-  } catch {
-    return NextResponse.json({ error: "Backend unavailable" }, { status: 502 });
-  }
-
-  let responseData: unknown;
-  try {
-    responseData = await backendRes.json();
-  } catch {
-    responseData = { error: "Backend returned a non-JSON response" };
-  }
-
-  // Never forward backend Authorization or auth-challenge headers to the client.
-  return NextResponse.json(responseData, { status: backendRes.status });
+  return forwardToBackend(request, backendPath, ALLOWED_PREFIXES, headers);
 }
 
 export const GET = (

@@ -17,6 +17,7 @@ from app.api.v1.final_reports import router as final_reports_router
 from app.api.v1.financial_data import router as financial_data_router
 from app.api.v1.health import router as health_router
 from app.api.v1.market_discovery import router as market_discovery_router
+from app.api.v1.me import router as me_router
 from app.api.v1.portfolios import router as portfolios_router
 from app.api.v1.precedent_transactions_admin import router as precedents_admin_router
 from app.api.v1.reports import router as reports_router
@@ -241,6 +242,9 @@ app.include_router(precedents_admin_router, prefix="/api/v1")
 # Auth + the admin-allowlisted Next.js proxy + the proxied admin identity; ADR-109).
 app.include_router(watchlists_router, prefix="/api/v1")
 app.include_router(monitoring_router, prefix="/api/v1")
+# V3.22 — a signed-in user's own account and simulated portfolio (owner-scoped; reached
+# only through /api/me/proxy; ADR-124).
+app.include_router(me_router, prefix="/api/v1")
 # Open-web W1 — search provenance audit. Admin only: same guard as research_decisions
 # (backend Basic Auth + the admin-allowlisted Next.js proxy).
 app.include_router(web_research_admin_router, prefix="/api/v1")

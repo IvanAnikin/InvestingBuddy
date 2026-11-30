@@ -109,6 +109,7 @@ export default defineConfig({
               AUTH_TEST_MODE: "true",
               AUTH_TRUST_HOST: "true",
               ADMIN_ALLOWED_EMAILS: "test-admin@example.com",
+              MEMBER_ALLOWED_EMAILS: "test-member@example.com",
               // Real GitHub OAuth, offline: the callback route runs unmodified
               // against a stand-in provider that enforces single-use codes, so
               // the replay behaviour is exercised rather than simulated. The

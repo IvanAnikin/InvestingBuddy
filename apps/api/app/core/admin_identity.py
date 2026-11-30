@@ -21,6 +21,13 @@ from dataclasses import dataclass
 ADMIN_EMAIL_HEADER = "X-IB-Admin-Email"
 ADMIN_NAME_HEADER = "X-IB-Admin-Name"
 
+#: V3.22 (ADR-124) — the signed-in USER, sent only by /api/me/proxy, for admins and
+#: members alike. Kept apart from the admin headers: several routes read
+#: ``X-IB-Admin-Email`` as the mark of an admin, so a member's request never carries it.
+USER_EMAIL_HEADER = "X-IB-User-Email"
+USER_ROLE_HEADER = "X-IB-User-Role"
+USER_ROLES = frozenset({"admin", "member"})
+
 _MAX_LEN = 320
 
 
@@ -42,6 +49,23 @@ class AdminIdentity:
     @property
     def is_present(self) -> bool:
         return self.email is not None
+
+
+@dataclass(frozen=True)
+class UserIdentity:
+    email: str | None
+    role: str | None
+
+
+def user_identity_from_headers(headers: object, *, authenticated: bool) -> UserIdentity:
+    """The proxied user; empty unless Basic Auth passed and both headers are usable."""
+    get = getattr(headers, "get", None)
+    if not authenticated or get is None:
+        return UserIdentity(email=None, role=None)
+    email, role = sanitize(get(USER_EMAIL_HEADER)), sanitize(get(USER_ROLE_HEADER))
+    if not email or role not in USER_ROLES:
+        return UserIdentity(email=None, role=None)
+    return UserIdentity(email=email, role=role)
 
 
 def admin_identity_from_headers(

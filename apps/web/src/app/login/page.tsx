@@ -60,9 +60,9 @@ export default async function LoginPage({
   const { callbackUrl: rawCallback, error } = await searchParams;
   const callbackUrl = safeCallbackPath(rawCallback);
 
-  // Already signed in and allowed → go straight to the destination.
+  // Already signed in with a role → go straight to the destination.
   const session = await getServerSession();
-  if (session?.allowed) {
+  if (session?.role) {
     redirect(callbackUrl);
   }
 
@@ -91,7 +91,7 @@ export default async function LoginPage({
           <h1 className="text-xl font-semibold text-white">Sign in to Admin</h1>
           <p className="mt-2 text-sm text-slate-400">
             This is an internal-only research workspace. Access is restricted to
-            authorized administrators. Nothing here is investment advice, and no
+            authorized accounts. Nothing here is investment advice, and no
             reports are published to the public.
           </p>
 
@@ -103,13 +103,13 @@ export default async function LoginPage({
             </div>
           )}
 
-          {session && !session.allowed && (
+          {session && !session.role && (
             <div className="mt-4">
               <SafetyBanner variant="warning" title="Account not authorized">
                 <p>
                   You are signed in as{" "}
                   <span className="font-mono">{session.email}</span>, which is
-                  not an authorized admin.{" "}
+                  not an authorized account.{" "}
                   <a
                     href="/api/auth/signout"
                     className="text-sky-300 underline hover:text-sky-200"

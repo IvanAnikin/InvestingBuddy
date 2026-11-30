@@ -12,6 +12,7 @@ export const metadata = {
 
 export default async function UnauthorizedPage() {
   const session = await getServerSession();
+  const isMember = session?.role === "member";
 
   return (
     <main className="relative mx-auto flex min-h-screen max-w-lg flex-col justify-center px-6 py-16">
@@ -31,6 +32,13 @@ export default async function UnauthorizedPage() {
                   {session.email}
                 </span>
                 , but this account is not on the authorized admin allowlist.
+                {isMember && (
+                  <>
+                    {" "}
+                    Your account can open your portfolio and the approved
+                    research.
+                  </>
+                )}
               </>
             ) : (
               <>This account is not authorized to access the admin workspace.</>
@@ -45,6 +53,14 @@ export default async function UnauthorizedPage() {
             >
               Sign out &amp; switch account
             </a>
+            {isMember && (
+              <Link
+                href="/account/portfolio"
+                className="rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-slate-100 transition-colors hover:bg-white/10"
+              >
+                My portfolio
+              </Link>
+            )}
             <Link
               href="/"
               className="rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-slate-100 transition-colors hover:bg-white/10"

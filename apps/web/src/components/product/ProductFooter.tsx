@@ -14,8 +14,11 @@ export default function ProductFooter({
       so an anonymous visitor is never pointed at an operational surface they
       cannot reach. */
   admin = false,
+  member = false,
 }: {
   admin?: boolean;
+  /** V3.22 — a member does not start research, so those entries are not shown. */
+  member?: boolean;
 }) {
   return (
     <footer className="mt-24 border-t border-[color:var(--ib-line)]">
@@ -39,6 +42,7 @@ export default function ProductFooter({
                 Research
               </p>
               <ul className="space-y-2">
+                {!member && (<>
                 <li>
                   <Link
                     href="/research/company"
@@ -55,6 +59,7 @@ export default function ProductFooter({
                     Discovery
                   </Link>
                 </li>
+                </>)}
                 <li>
                   <Link
                     href="/research/reports"

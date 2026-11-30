@@ -24,6 +24,7 @@ async def list_reports(
     limit: int = 50,
     offset: int = 0,
     company_id: uuid.UUID | None = None,
+    review_status: str | None = None,
 ) -> tuple[list[Report], int]:
     """List reports newest-first, optionally scoped to ONE company.
 
@@ -36,6 +37,8 @@ async def list_reports(
     byte-for-byte.
     """
     where = [Report.company_id == company_id] if company_id is not None else []
+    if review_status is not None:
+        where.append(Report.review_status == review_status)
     count_result = await db.execute(
         select(func.count()).select_from(Report).where(*where)
     )

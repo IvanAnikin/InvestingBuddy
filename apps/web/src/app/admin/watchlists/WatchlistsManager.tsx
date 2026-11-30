@@ -6,6 +6,7 @@
  */
 
 import Link from "next/link";
+import SimulatePurchaseButton from "@/components/portfolio/SimulatePurchaseButton";
 import { useCallback, useEffect, useState } from "react";
 import {
   SIGNAL_KIND_LABELS,
@@ -286,7 +287,10 @@ export default function WatchlistsManager() {
                       <td className="px-3 py-2.5 text-xs text-slate-400">
                         {(e.source ?? "—").replace(/_/g, " ")} · {day(e.added_at)}
                       </td>
-                      <td className="px-3 py-2.5 text-right">
+                      <td className="space-x-2 px-3 py-2.5 text-right">
+                        {e.company_id && (
+                          <SimulatePurchaseButton companyId={e.company_id} origin="watchlist" compact />
+                        )}
                         <button
                           type="button"
                           className={quietButtonCls}

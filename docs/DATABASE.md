@@ -1545,3 +1545,18 @@ rows, so no research history is lost.
 - Never delete research history (`agent_runs`, `agent_steps`, `reports`).
 - Never store private portfolio data in public-facing tables.
 - Store rejected companies — they prevent repeated analysis cost.
+
+## Migration 065 — `security_daily_prices` (V3.22, ADR-124)
+
+Shared end-of-day prices, PK (`ticker`, `exchange` normalised, `price_date`): `close`,
+`adjusted_close` (restated in place), `currency` (quote unit, GBX on the LSE), `source`,
+`source_url` (no credential), `retrieved_at`. No user reference.
+
+## Migration 066 — `simulated_trades` (V3.22, ADR-124; private user data)
+
+One simulated purchase per row with at most one sale: `owner_key` (SHA-256), `company_id`
+and `origin_report_id` (`SET NULL`), `ticker`, `exchange`, `company_name`, `currency`,
+`entry_*` and `exit_*` (date, traded close, source URL, retrieval time), `origin`,
+`created_at`, `closed_at`. Partial unique index `ux_simulated_trades_open` (owner, ticker,
+exchange) where `exit_date IS NULL`. Checks: exit complete or absent, not before entry,
+prices positive. No percentage is stored. Downgrade drops what users entered.

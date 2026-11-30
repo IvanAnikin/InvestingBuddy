@@ -61,6 +61,7 @@ from app.models.research_record import CompanyResearchRecord
 from app.models.research_run_consumption import ResearchRunConsumption
 from app.models.research_tool_call import ResearchToolCall
 from app.models.scorecard import Scorecard
+from app.models.simulated_portfolio import SecurityDailyPrice, SimulatedTrade
 from app.models.source import Citation, Source
 from app.models.source_poll_state import SourcePollState
 from app.models.twse_material_announcement import TwseMaterialAnnouncement
@@ -134,7 +135,9 @@ __all__ = [
     "Scorecard",
     "SecurityPassiveOwnership",
     "Security",
+    "SecurityDailyPrice",
     "SecurityListing",
+    "SimulatedTrade",
     "Source",
     "Watchlist",
     "WatchlistEntry",

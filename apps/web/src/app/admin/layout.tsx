@@ -20,7 +20,8 @@ const navLinks: NavLink[] = [
   { href: "/admin/reports", label: "Draft Reports" },
   { href: "/admin/backtesting", label: "Backtesting" },
   { href: "/admin/sources", label: "Sources" },
-  { href: "/admin/portfolio", label: "My portfolio" },
+  { href: "/admin/portfolio", label: "Portfolio review" },
+  { href: "/account/portfolio", label: "My simulated portfolio" },
   { href: "/admin/precedents", label: "Precedent deals" },
 ];
 

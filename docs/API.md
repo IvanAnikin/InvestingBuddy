@@ -4273,3 +4273,30 @@ allow-list). Nothing here fetches a URL.
 | POST | `/api/v1/admin/precedent-transactions/{id}/reject` | `{note}` (required) → rejected row; the row is kept |
 
 `PrecedentRead` returns every column plus the computed `multiple`.
+
+## A user's own account and simulated portfolio (V3.22, ADR-124)
+
+Reached only through the web's `/api/me/proxy` (admins and members). The backend reads
+`X-IB-User-Email` and `X-IB-User-Role` (`admin | member`) after Basic Auth; without both →
+**403**. Every route is scoped to that person; another person's id → **404**. With
+`V3_SIMULATED_PORTFOLIO_ENABLED` off everything except `/profile` is 404. Percentages are
+fractions; `null` is "not known". Errors: `detail` is one of `already_open`, `already_sold`,
+`company_not_found`, `limit_reached` (429), `not_sold`, `price_changed`, `price_stale`,
+`price_unavailable`, `too_late`, `trade_not_found`.
+
+| Method | Path (`/api/v1/me…`) | Body / response |
+|---|---|---|
+| GET | `/profile` | `{role}` |
+| GET | `/companies?q=` | up to 10 `{company_id, ticker, exchange, name}` on record |
+| POST | `/simulated/quote` | `{company_id}`, `{ticker, exchange}` or `{trade_id}` → `{state: ok \| price_stale \| price_unavailable, close, currency, price_date, source, retrieved_at, open_trade_id, …}`; may call the price provider; 30 a minute |
+| POST | `/simulated/trades` | `{company_id \| ticker + exchange, expected_price_date, origin, origin_report_id?}` → 201 trade |
+| POST | `/simulated/trades/{id}/sell` | `{expected_price_date}` → trade |
+| DELETE | `/simulated/trades/{id}` | undo a purchase → 204 (409 `too_late` after a newer close or 24 h) |
+| DELETE | `/simulated/trades/{id}/sale` | undo a sale → 204 |
+| GET | `/simulated/held` | open trades `{trade_id, company_id, ticker, exchange, ret}` |
+| GET | `/simulated/portfolio` | `{trades[], stake, disclaimer}` |
+| GET | `/simulated/performance?trade_ids=` | `{selected, counted, open_count, sold_count, ret, invested, value, best, worst, shares[], points[]}`; all trades when none is named |
+| GET | `/simulated/trades/{id}` | the listing: adjusted `points[]`, last close with source, all of one's trades in it, newest readable report |
+
+Purchases, sales and undos: 60 an hour per person, 200 trades in all.
+`GET /api/v1/reports` takes an optional `review_status` filter.

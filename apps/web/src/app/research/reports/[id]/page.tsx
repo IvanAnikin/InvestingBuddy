@@ -48,23 +48,19 @@ import {
   NO_RESEARCH_LINK,
   type ResearchLinkState,
 } from "@/components/research/reportResolution";
-import { fetchReport, fetchReports, fetchReportPrimaryDocuments } from "@/lib/api";
+import { fetchReportPrimaryDocuments } from "@/lib/api";
+import { getServerSession } from "@/lib/auth/server";
+import type { AdminSession } from "@/lib/auth/session";
+import { listReadableReports, readableReport } from "@/lib/researchAccess";
 import type { Report, ReportPrimaryDocumentsResponse } from "@/types/api";
 import AddToListButtons from "@/components/watchlists/AddToListButtons";
+import SimulatePurchaseButton from "@/components/portfolio/SimulatePurchaseButton";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: "Research report — InvestingBuddy",
 };
-
-async function getReport(id: string): Promise<Report | null> {
-  try {
-    return await fetchReport(id);
-  } catch {
-    return null;
-  }
-}
 
 // A report with no ingestion activity returns an honest all-zero response, so a
 // thrown error here means the fetch itself failed. Degrade to null rather than
@@ -86,12 +82,17 @@ async function getPrimaryDocuments(
  * it. Resolving that needs the company's own report list — a scoped read, not
  * the global newest report, and not a guess from the title.
  */
-async function getResearchLink(report: Report): Promise<ResearchLinkState> {
+async function getResearchLink(
+  viewer: AdminSession | null,
+  report: Report,
+): Promise<ResearchLinkState> {
   if (!report.company_id) {
     return buildResearchLinkState(report, [report]);
   }
   try {
-    const cohort = await fetchReports(50, 0, { companyId: report.company_id });
+    const cohort = await listReadableReports(viewer, 50, {
+      companyId: report.company_id,
+    });
     return buildResearchLinkState(report, cohort.items);
   } catch {
     // Without the cohort nothing can be claimed about supersession, so nothing
@@ -132,12 +133,14 @@ export default async function ResearchReportPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const report = await getReport(id);
+  const session = await getServerSession();
+  const member = session?.role === "member";
+  const report = await readableReport(session, id);
   if (!report) notFound();
 
   const [primaryDocuments, link] = await Promise.all([
     getPrimaryDocuments(id),
-    getResearchLink(report),
+    getResearchLink(session, report),
   ]);
 
   const council = readCouncilMetadata(report.source_summary_json);
@@ -257,7 +260,7 @@ export default async function ResearchReportPage({
       evidence={view.evidence.overall}
       humanReviewRequired={view.humanReviewRequired}
       extra={
-        <Link
+        member ? undefined : <Link
           href={`/admin/reports/${report.id}`}
           className="text-xs text-[color:var(--ib-ink-3)] underline decoration-dotted underline-offset-4 hover:text-[color:var(--ib-ink-2)]"
         >
@@ -297,17 +300,26 @@ export default async function ResearchReportPage({
       {statusStrip}
 
       {report.company_id && (
-        <AddToListButtons
-          companyId={report.company_id}
-          source="report"
-          note={`Report ${report.id}`}
-          testIdPrefix="report-add"
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          {!member && (
+            <AddToListButtons
+              companyId={report.company_id}
+              source="report"
+              note={`Report ${report.id}`}
+              testIdPrefix="report-add"
+            />
+          )}
+          <SimulatePurchaseButton
+            companyId={report.company_id}
+            origin="report"
+            originReportId={report.id}
+          />
+        </div>
       )}
 
       {professional && (
         <div className="flex flex-wrap items-start gap-3 text-sm" data-testid="report-print-links">
-          <ReportPdfButton reportId={id} />
+          {!member && <ReportPdfButton reportId={id} />}
           <Link
             href={`/research/reports/${encodeURIComponent(id)}/print`}
             className="inline-flex items-center gap-2 rounded-lg border border-[color:var(--ib-line-strong)] px-3.5 py-2 text-sm text-[color:var(--ib-ink)] transition hover:bg-[color:var(--ib-surface-raised)]"
@@ -555,7 +567,8 @@ export default async function ResearchReportPage({
       )}
 
       <p className="pt-2 text-xs leading-relaxed text-[color:var(--ib-ink-3)]">
-        Internal research requiring human review. The full technical record —
+        Internal research requiring human review.
+        {!member && (<>{" "}The full technical record —
         raw report JSON, per-document excerpts, per-fact page and table
         location, validation flags and the review timeline — is on the{" "}
         <Link
@@ -564,7 +577,7 @@ export default async function ResearchReportPage({
         >
           technical report page
         </Link>
-        .
+        .</>)}
       </p>
     </div>
   );

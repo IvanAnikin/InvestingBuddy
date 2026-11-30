@@ -515,3 +515,10 @@ body:has([data-ib-surface="product"]) .ib-bg-grid {
     break-inside: avoid-page;
   }
 }
+
+/* V3.22 — a member's research pages omit the pointers to the admin records, with the
+   sentence that carries them. Presentation only: the Proxy is what keeps /admin closed. */
+[data-ib-viewer="member"] main a[href^="/admin"],
+[data-ib-viewer="member"] main p:has(> a[href^="/admin"]) {
+  display: none;
+}

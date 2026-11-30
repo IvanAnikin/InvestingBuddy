@@ -11268,3 +11268,26 @@ One extra round trip when a pooled connection is checked out. No migration, no f
 - Up to ten more model calls and up to five minutes per report; two more SEC reads.
 - One extra recall call per query under a size ceiling, and always three companyconcept reads per US candidate.
 - No migration. The three flags default to on.
+
+## ADR-124: Simulated Portfolios and a Member Role
+
+**Date:** 2026-11-30 · **Status:** Accepted (V3.22)
+**Trigger:** owner request of 2026-11-30. Spec: [v3.22-simulated-portfolio-spec.md](v3.22-simulated-portfolio-spec.md).
+
+### Decision
+1. **A simulated trade** is one purchase of one listing at the last close on record, with at most one sale. Same stake for each; no quantity, money, order or broker (ADR-005 unchanged). One open trade per person and listing (partial unique index). No back-dating; without a usable price there is no trade.
+2. **Percentages are recomputed** from one adjusted series at read time and never stored: adjusted closes are restated after splits and dividends. The traded close of the fill is kept as the record. The total is the mean over the ticked purchases; a sold one is frozen.
+3. **Prices are persisted** (`security_daily_prices`, migration 065), shared, without any user reference. Page views never call the provider. A user's quote, purchase or sale does at most once per listing and 6 h, under a daily budget; a daily task refreshes open listings under its own cap. A window is replaced in one transaction; older bars are rescaled at an overlapping day; a fragment never replaces the history.
+4. **Trades are private** (`simulated_trades`, migration 066): owner SHA-256 as in ADR-100, apart from the hand-entered real holdings. Nothing under research, agents or discovery reads them (tested).
+5. **Undo is a correction:** until a newer close is on record and at most 24 hours.
+6. **A second role, member** (`MEMBER_ALLOWED_EMAILS`, empty by default). `session.allowed` keeps meaning admin. Deny by default: members reach `/account`, `/research`, `/research/reports*` and `/api/me/proxy` only.
+7. **A second proxy.** Most backend routes rely on the admin proxy alone, so members never travel through it. `/api/me/proxy` forwards `/api/v1/me` only, sends `X-IB-User-Email` / `X-IB-User-Role` and never `X-IB-Admin-Email`. Both proxies apply the allow-list to the path `fetch` will really request: it drops tab, CR and LF and then resolves dot segments, so a segment such as `.%09.` had walked out of the prefix (found in review, before release).
+8. **Members read approved reports only** (`approved_internal`), enforced where the data is read, because research pages fetch with a server credential.
+
+### Also fixed
+The admin proxy threw on every backend 204, so a successful delete (watchlist entry, portfolio position) reached the browser as an error.
+
+### Consequences
+- Migrations 065 and 066, additive. Flags `V3_SIMULATED_PORTFOLIO_ENABLED` and `V3_SIMULATED_PRICE_REFRESH_ENABLED` default on.
+- The percentage includes dividends, in the stock's own currency.
+- Before members are added: check the EODHD licence for showing prices to other users. Private use stays the condition (ADR-098).

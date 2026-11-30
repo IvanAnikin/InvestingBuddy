@@ -15,7 +15,7 @@ import logging
 
 from fastapi import FastAPI, Request, Response
 
-from app.core.admin_identity import admin_identity_from_headers
+from app.core.admin_identity import admin_identity_from_headers, user_identity_from_headers
 
 _audit_logger = logging.getLogger("app.admin_audit")
 
@@ -43,6 +43,11 @@ def install_staging_basic_auth(app: FastAPI, credentials: str) -> None:
             )
             request.state.admin_email = identity.email
             request.state.admin_name = identity.name
+            # V3.22 — the proxied user (admin or member). Not audit-logged by address:
+            # a portfolio is private data.
+            user = user_identity_from_headers(request.headers, authenticated=True)
+            request.state.user_email = user.email
+            request.state.user_role = user.role
             if identity.is_present and request.method not in ("GET", "HEAD"):
                 _audit_logger.info(
                     "admin_action user=%s method=%s path=%s",

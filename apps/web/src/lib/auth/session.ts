@@ -33,7 +33,15 @@ export interface AdminSession {
   name: string | null;
   /** True only when the authenticated email is in ADMIN_ALLOWED_EMAILS. */
   allowed: boolean;
+  /**
+   * V3.22. `allowed` keeps meaning ADMIN, so no check written before members existed
+   * widened by accident. Recomputed from the allowlists on every request, never stored
+   * in the token: removing an address takes effect at once.
+   */
+  role: SessionRole | null;
 }
+
+export type SessionRole = "admin" | "member";
 
 export function getAuthSecret(): string {
   return process.env.AUTH_SECRET ?? "";
@@ -44,13 +52,31 @@ export function isTestAuthMode(): boolean {
   return process.env.AUTH_TEST_MODE === "true";
 }
 
-export function getAllowedEmails(): Set<string> {
+function emailSet(raw: string | undefined): Set<string> {
   return new Set(
-    (process.env.ADMIN_ALLOWED_EMAILS ?? "")
+    (raw ?? "")
       .split(",")
       .map((e) => e.trim().toLowerCase())
       .filter(Boolean),
   );
+}
+
+export function getAllowedEmails(): Set<string> {
+  return emailSet(process.env.ADMIN_ALLOWED_EMAILS);
+}
+
+/** V3.22 — members: their own account and approved research, never `/admin`. */
+export function getMemberEmails(): Set<string> {
+  return emailSet(process.env.MEMBER_ALLOWED_EMAILS);
+}
+
+/** Admin wins when an address is on both lists; null (nobody) when on neither. */
+export function roleForEmail(
+  email: string | null | undefined,
+): SessionRole | null {
+  if (!email) return null;
+  if (isAllowedEmail(email)) return "admin";
+  return getMemberEmails().has(email.toLowerCase()) ? "member" : null;
 }
 
 /**
@@ -221,5 +247,6 @@ export async function sessionFromToken(
     email: payload.email,
     name: payload.name || null,
     allowed: isAllowedEmail(payload.email),
+    role: roleForEmail(payload.email),
   };
 }
