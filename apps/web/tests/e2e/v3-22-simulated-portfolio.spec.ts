@@ -83,6 +83,17 @@ test.describe("V3.22 — roles", () => {
     expect(new URL(page.url()).pathname).toBe("/unauthorized");
   });
 
+  test("signing in returns to the portfolio that was asked for", async ({ page }) => {
+    await page.goto("/account/portfolio");
+    await expect(page.getByRole("link", { name: /Sign in to Admin/ })).toHaveAttribute(
+      "href",
+      "/api/auth/github?callbackUrl=%2Faccount%2Fportfolio",
+    );
+    await page.locator("#email").fill("test-member@example.com");
+    await page.getByRole("button", { name: /Continue/ }).click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/account/portfolio");
+  });
+
   test("an admin has an account too", async ({ page }) => {
     await signInAsAdmin(page);
     expect(await (await page.request.get(`${ME}/profile`)).json()).toEqual({ role: "admin" });

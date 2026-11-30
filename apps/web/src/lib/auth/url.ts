@@ -69,7 +69,7 @@ export const DEFAULT_POST_LOGIN_PATH = "/";
  * are exactly the surfaces the Proxy gates — anything else is not a place a
  * sign-in can legitimately end up, and is replaced by the fallback.
  */
-const ALLOWED_CALLBACK_ROOTS = ["/admin", "/research"];
+const ALLOWED_CALLBACK_ROOTS = ["/admin", "/research", "/account"];
 
 function sanitizePath(raw: string, fallback: string): string {
   // Reject protocol-relative ("//host") and non-rooted values. Backslashes are
@@ -103,7 +103,7 @@ function publicAuthHost(): string | null {
  * starting with `/`). This prevents both open redirects and internal-origin
  * leakage:
  *   - the home page (`/`) and relative paths on a gated surface (`/admin`,
- *     `/admin/…`, `/research`, `/research/…`) pass through unchanged;
+ *     `/admin/…`, `/research`, `/research/…`, `/account`, `/account/…`) pass through unchanged;
  *   - absolute URLs whose host is the public origin (AUTH_URL) or a known
  *     internal container host are reduced to their `pathname + search`
  *     (re-validated against the same allowlist);
