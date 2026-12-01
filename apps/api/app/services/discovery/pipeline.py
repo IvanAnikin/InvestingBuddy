@@ -29,6 +29,7 @@ from app.services.discovery import constraints as cons
 from app.services.discovery.fx import usd_rate
 from app.services.discovery.identity import (
     IDENTITY_REJECTED,
+    REJECT_ABOVE_SIZE,
     REJECT_BUDGET,
     REJECT_DUPLICATE,
     REJECT_NO_LISTING_EVIDENCE,
@@ -44,7 +45,7 @@ from app.services.discovery.identity import (
 from app.services.discovery.intent import HARD, DiscoveryIntent
 from app.services.discovery.leads import CompanyLead, _bounded, discover_leads
 from app.services.discovery.screening import ScreeningResult, screen_issuers
-from app.services.exchange_registry import region_for_country
+from app.services.exchange_registry import country_for_exchange, region_for_country
 
 logger = logging.getLogger(__name__)
 
@@ -814,7 +815,17 @@ async def run_dynamic_stage(
             return await verify_identity(lead, cfg=cfg, fetcher=fetcher,
                                          directory_fetcher=fetcher)
 
-    to_verify = _verification_order(to_verify, limit)
+    to_verify, above_size = await _size_prefilter(to_verify, intent, cfg=cfg, fetcher=fetcher,
+                                                  gate=gate)
+    for lead, basis in above_size:
+        stage.rejected.append(
+            IdentityOutcome(lead=lead, status=IDENTITY_REJECTED, ticker=lead.ticker,
+                            name=lead.name, rejection_reason=REJECT_ABOVE_SIZE, detail=basis)
+        )
+        if web_on and lead.discovery_mode == "search":
+            _attach_admission(lead, {"state": "rejected", "codes": [REJECT_ABOVE_SIZE]})
+    inside, outside = _by_venue_country(to_verify, intent)
+    to_verify = [*_verification_order(inside, limit, size_capped=_size_capped(intent)), *outside]
     verified_external = await asyncio.gather(*(_verify(lead) for lead in to_verify[:limit]))
 
     # V3.19.10 — curated and held companies are looked up in their exchange's own
@@ -1338,14 +1349,109 @@ def _unverifiable_record(
     )
 
 
-def _verification_order(leads: list[CompanyLead], limit: int) -> list[CompanyLead]:
+def _size_capped(intent: DiscoveryIntent) -> bool:
+    """A hard size ceiling is asked for (a number, or bands that all have an upper edge)."""
+    size = intent.size
+    if size is None or size.hardness != HARD:
+        return False
+    if size.max_usd is not None:
+        return True
+    highs = [cons.SIZE_BANDS_USD[b][1] for b in size.requested if b in cons.SIZE_BANDS_USD]
+    return bool(highs) and None not in highs
+
+
+async def _size_prefilter(
+    leads: list[CompanyLead], intent: DiscoveryIntent, *, cfg: Any, fetcher: Any, gate: Any,
+) -> tuple[list[CompanyLead], list[tuple[CompanyLead, str]]]:
+    """ADR-127 — ``(leads to verify, [(lead above the ceiling, basis)])``.
+
+    Run 39501628 spent 22 of its 30 verifications on names a web search brings for any
+    medical-device query (Johnson & Johnson, Abbott, Medtronic, Intuitive …) and left
+    NeuroPace, Semler Scientific and Cutera unchecked. Under a hard ceiling each lead the
+    SEC directory lists under its own name and ticker is asked one cheap question first:
+    its public float, a LOWER bound on its market cap. Only a float that proves the size
+    requirement FAILED (``verify_size``, half the float still above the ceiling) removes a
+    lead, and it is listed with that basis. No listing, no float or a failed read keeps it.
+    """
+    if not _size_capped(intent) or not _size_prefilter_enabled(cfg):
+        return leads, []
+    from app.services.discovery.directories import find_listing, sec_public_float
+
+    rate, _reason = await usd_rate("USD", None, cfg=cfg, fetcher=fetcher)
+    if rate is None:
+        return leads, []
+
+    async def _above(lead: CompanyLead) -> str | None:
+        venue = normalise_venue(lead.exchange_raw) or lead.exchange_raw
+        if not lead.ticker or not venue:
+            return None
+        try:
+            async with gate:
+                row, _why = await find_listing(name=lead.name, ticker=lead.ticker, venue=venue,
+                                               cfg=cfg, fetcher=fetcher)
+                if row is None or row.directory != "sec":
+                    return None
+                floor = await sec_public_float(row.cik, cfg=cfg, fetcher=fetcher)
+        except Exception:  # noqa: BLE001 - an unreadable figure keeps the lead
+            return None
+        if floor is None:
+            return None
+        result = cons.verify_size(intent.size, cons.MarketCapObservation(
+            amount=floor[0], currency="USD", as_of=floor[1], as_of_basis="stated",
+            source_url=floor[2], source_tier=row.tier, verified=True,
+            method=cons.FLOAT_FLOOR_METHOD), rate)
+        return result.basis if result.status == cons.FAIL else None
+
+    found = await asyncio.gather(*(_above(x) for x in leads))
+    return ([x for x, basis in zip(leads, found, strict=True) if basis is None],
+            [(x, basis) for x, basis in zip(leads, found, strict=True) if basis is not None])
+
+
+def _size_prefilter_enabled(cfg: Any) -> bool:
+    if cfg is None:
+        from app.core.config import settings as cfg  # noqa: PLW0127
+    return bool(getattr(cfg, "v3_discovery_size_prefilter_enabled", False))
+
+
+def _by_venue_country(
+    leads: list[CompanyLead], intent: DiscoveryIntent,
+) -> tuple[list[CompanyLead], list[CompanyLead]]:
+    """``(inside, outside)`` by the country of the venue a lead names, under a hard
+    geography. A foreign venue is not a foreign company, so an outside lead is verified
+    last, never dropped."""
+    if intent.geography is None or intent.geography.hardness != HARD:
+        return leads, []
+    inside: list[CompanyLead] = []
+    outside: list[CompanyLead] = []
+    for lead in leads:
+        venues = [lead.exchange_raw] + [v for _t, v in observed_securities(lead)]
+        countries = [country_for_exchange(normalise_venue(v) or v) for v in venues if v]
+        known = [c for c in countries if c]
+        fails = bool(known) and all(
+            cons.verify_geography(intent.geography, listing_country=c,
+                                  listing_source={"url": None, "tier": "claimed"}
+                                  ).status == cons.FAIL for c in known)
+        (outside if fails else inside).append(lead)
+    return inside, outside
+
+
+def _verification_order(
+    leads: list[CompanyLead], limit: int, *, size_capped: bool = False,
+) -> list[CompanyLead]:
     """Web leads first, but never ALL the slots: at least a quarter of the verification bound
     is kept for recalled leads (a flood of web leads must not starve them into
-    ``verification_budget_exhausted``). Order within each group is the discovery order."""
+    ``verification_budget_exhausted``). Order within each group is the discovery order.
+
+    ``size_capped`` (ADR-127): under a size ceiling the model is asked for names below it
+    and a web search is not, so the recalled leads come first, up to two thirds of the bound."""
     other = [x for x in leads if x.discovery_mode != "search"]
     web = [x for x in leads if x.discovery_mode == "search"]
-    reserve = min(len(other), max(1, limit // 4)) if other else 0
+    share = (2 * limit) // 3 if size_capped else limit // 4
+    reserve = min(len(other), max(1, share)) if other else 0
     chosen_web = web[: max(0, limit - reserve)]
+    if size_capped:
+        # First also in the screening order, whose bound is smaller still.
+        return [*other[:reserve], *chosen_web, *other[reserve:], *web[len(chosen_web):]]
     # the chosen web leads, then the reserved (recalled) ones, then any leftover web leads
     return [*chosen_web, *other, *web[len(chosen_web) :]]
 

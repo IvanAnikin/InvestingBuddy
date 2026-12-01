@@ -1280,6 +1280,9 @@ class Settings(BaseSettings):
     v3_discovery_max_lead_queries: int = 4
     v3_discovery_max_raw_leads: int = 60
     v3_discovery_max_verified: int = 30
+    # V3.21.16 (ADR-127): under a hard size ceiling, a lead whose public float (SEC) proves
+    # it above the ceiling takes no verification slot; it is listed with that figure.
+    v3_discovery_size_prefilter_enabled: bool = True
     v3_discovery_max_screened: int = 16
     v3_discovery_screening_concurrency: int = 4
     v3_discovery_max_verifications_per_issuer: int = 5

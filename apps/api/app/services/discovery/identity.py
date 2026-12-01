@@ -65,6 +65,9 @@ REJECT_NOT_IN_DIRECTORY = "not_in_exchange_directory"
 REJECT_FETCH_FAILED = "fetch_failed"
 REJECT_DUPLICATE = "duplicate"
 REJECT_BUDGET = "verification_budget_exhausted"
+#: ADR-127 — the issuer's own public float shows it above the size ceiling; no
+#: verification was spent on it.
+REJECT_ABOVE_SIZE = "above_size_ceiling"
 
 SOURCE_EXCHANGE = "exchange"
 SOURCE_REGULATOR = "regulator"
