@@ -1315,6 +1315,27 @@ _PERIOD_WORDS_RE = re.compile(
     r"|\b(?:three|six|nine|twelve)[-\s]months?\b|\b510\s?\(k\)",
     re.IGNORECASE,
 )
+#: ADR-126 — a size in words is a figure nobody can check: "a slight decline in operating
+#: income" stood over −13%, "a slight increase in adjusted EBITDA" over a range about 14%
+#: above the year before.
+_MAGNITUDE_RE = re.compile(
+    r"\b(?:slight(?:ly)?|modest(?:ly)?|moderate(?:ly)?|marginal(?:ly)?|minor|"
+    r"significant(?:ly)?|substantial(?:ly)?|sharp(?:ly)?|dramatic(?:ally)?|strong(?:ly)?|"
+    r"robust(?:ly)?|double-digit|single-digit)\s+(?:\w+\s+){0,2}?"
+    r"(?:growth|increas\w*|decreas\w*|declin\w*|rise|rose|fall|fell|grew|improv\w*|drop\w*|"
+    r"gain\w*|reduc\w*)\b"
+    r"|\b(?:growth|increas\w*|decreas\w*|declin\w*|rose|fell|grew|improv\w*|drop\w*|reduc\w*)"
+    r"\s+(?:slightly|modestly|moderately|marginally|significantly|substantially|sharply|"
+    r"dramatically|strongly)\b", re.IGNORECASE)
+#: A matter the cited findings say has ended is not ongoing.
+_ONGOING_RE = re.compile(
+    r"\b(?:ongoing|pending|continuing|unresolved|current)\s+(?:\w+\s+){0,2}?"
+    r"(?:legal|litigation|lawsuits?|suits?|complaints?|proceedings?|matters?|claims?)\b",
+    re.IGNORECASE)
+_ENDED_RE = re.compile(
+    r"\b(?:dismissed\s+with\s+prejudice|concluding\s+(?:both|the)\s+actions?|"
+    r"(?:case|action|lawsuit|suit)s?\s+(?:was|were)\s+(?:dismissed|settled|closed))\b",
+    re.IGNORECASE)
 _SENTENCE_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z\"'(])")
 MIN_SENTENCE_WORDS = 5
 
@@ -1356,6 +1377,10 @@ def validate_sentence(
     if safety_terms.scan_value(body, path="editor") or _EDITOR_FORBIDDEN_RE.search(body):
         return False, "prohibited_language"
     cited_text = " ".join(str(findings_by_label[label]["statement"]) for label in labels)
+    if _MAGNITUDE_RE.search(body) and not _MAGNITUDE_RE.search(cited_text):
+        return False, "size_in_words"
+    if _ONGOING_RE.search(body) and _ENDED_RE.search(cited_text):
+        return False, "ended_matter_called_ongoing"
     if unsupported_dominance(body, cited_text):
         # ADR-123: "government payers dominate" over findings stating a third of revenue.
         return False, "dominance_not_supported_by_cited_shares"
@@ -1390,6 +1415,10 @@ def _split_sentences(text: str) -> list[str]:
     return [part.strip() for part in _SENTENCE_RE.split(text or "") if part.strip()]
 
 
+#: What one rewrite can mend.
+_REWRITABLE = frozenset({"states_a_figure", "size_in_words", "ended_matter_called_ongoing"})
+
+
 async def _ask_editor(client: Any, system: str, user: str) -> Any:
     if hasattr(client, "complete_json"):
         return await client.complete_json(
@@ -1408,9 +1437,9 @@ async def _rewrite_without_figures(
     listed = "\n".join(f"- {s}" for s in sentences)
     try:
         payload = await _ask_editor(client, system, (
-            "These sentences of yours were refused because they state a figure (rule 2). "
-            "Rewrite each with the same meaning and the SAME labels, with no digit and no "
-            "number word, adding nothing. Return ONLY JSON: "
+            "These sentences of yours were refused because they state a figure (rule 2), a "
+            "size in words (rule 2) or call an ended matter ongoing (rule 2a). Rewrite each "
+            "with the SAME labels, without it, adding nothing. Return ONLY JSON: "
             '{"synthesis": [str, ...]}\n' + listed))
     except Exception:  # noqa: BLE001 - an optional rewrite never costs the report
         return []
@@ -1446,7 +1475,10 @@ async def edit(report: dict[str, Any], client: Any) -> dict[str, Any]:
         "e.g. 'Copper is the largest of the company's products [F4].'\n"
         "2. State NO figures — no digits, no numbers in words, no years, no percentages. "
         "Name periods in words ('the newest quarter', 'the nine months to date', 'the last "
-        "fiscal year') and directions ('rose', 'fell', 'grew faster'). "
+        "fiscal year') and directions ('rose', 'fell', 'grew faster'), never how much "
+        "('slight', 'moderate', 'strong' growth).\n"
+        "2a. A lawsuit or investigation a finding says was dismissed, settled or concluded "
+        "is not ongoing: say how it ended. "
         "The reader follows the label to the finding for the figure.\n"
         "3. Never characterise the shares or their price: no rating, recommendation, "
         "target, fair value, 'cheap', 'attractive', 'upside' or similar.\n"
@@ -1518,7 +1550,7 @@ async def edit(report: dict[str, Any], client: Any) -> dict[str, Any]:
                              "labels": _labels_in(sentence)})
             else:
                 rejected[str(reason)] = rejected.get(str(reason), 0) + 1
-                if reason == "states_a_figure":
+                if reason in _REWRITABLE:
                     with_figure.append(sentence)
     rewritten = 0
     if with_figure:

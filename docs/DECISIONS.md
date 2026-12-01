@@ -11320,3 +11320,23 @@ The admin proxy threw on every backend 204, so a successful delete (watchlist en
 
 ### Consequences
 - Up to three more model calls per report and one more companyconcept read per US candidate. No migration. The flag defaults to on.
+
+## ADR-126: A Verdict on Every Gap
+
+**Date:** 2026-12-01 · **Status:** Accepted (V3.21.15)
+**Trigger:** staging validation of ADR-125: report `f5392ab9` (Tactile, TCMD).
+
+### Findings
+- **Gap answers closed nothing.** One call over 57 gaps and 109 findings returned a single row, which the checks refused. "No maturity date, commitment size …" stood beside a finding that gives both.
+- **Synthesis wording.** "A slight decline in operating income" stood over −13%, "a slight increase in adjusted EBITDA" over a range about 14% above the year before, and "ongoing legal matters" over complaints dismissed with prejudice.
+
+### Decision
+1. Each open gap gets a shortlist of at most five findings that pass the ADR-125 checks, rarest shared words first. A finding about a court's action counts as carrying a legal gap's topic. A gap with no shortlist is not asked.
+2. A model is asked for a verdict on every gap, ten gaps a call, at most five calls. Only findings listed under the gap may be cited for it. A failed call costs its own gaps. The record states gaps open, asked and judged.
+3. The editor may not size a move in words no cited finding uses, nor call ongoing a legal matter a cited finding says has ended. Such a sentence joins the single rewrite.
+
+### Not changed
+- The chair's own synthesis is not held to these checks.
+
+### Consequences
+- At most five short model calls in place of one long one. No migration, no new flag.

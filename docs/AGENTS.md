@@ -2144,8 +2144,9 @@ statements view (`issuer_financials`):
 
 ## Gap answers (ADR-125)
 
-After reconciliation and before the Chair, `pipeline/gap_answers.py` asks one model call which
-findings answer which open absence gap. The model only proposes: a proposal is kept when the
+After reconciliation and before the Chair, `pipeline/gap_answers.py` shortlists for each
+open absence gap the findings that could answer it and asks a model, ten gaps a call, for a
+verdict on every gap (ADR-126). The model only proposes: a proposal is kept when the
 findings exist and stand, name the gap's period, share at least two distinctive terms, state a
 figure where one is asked for and are not denials themselves. A full answer closes the gap by
 naming the finding; a partial one is shown as partly addressed. A failure leaves the gaps open.
