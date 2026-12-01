@@ -11340,3 +11340,27 @@ The admin proxy threw on every backend 204, so a successful delete (watchlist en
 
 ### Consequences
 - At most five short model calls in place of one long one. No migration, no new flag.
+
+## ADR-127: Large Names Take No Verification Slot Under a Size Ceiling
+
+**Date:** 2026-12-01 · **Status:** Accepted (V3.21.16)
+**Trigger:** staging run `39501628` ("US small-cap medical device companies with growing revenue"), the first with web search available again.
+
+### Findings
+- The web search named 31 companies, most of them large (Johnson & Johnson, Abbott, Medtronic, Intuitive). 22 of 29 verified issuers were excluded, 19 of them for size, after their verification had been spent.
+- NeuroPace, Semler Scientific and Cutera, named by the model under the ceiling, were left beyond the 30-verification bound. The run returned 5 candidates; the run without web search had returned 7.
+
+### Decision
+1. Under a hard size ceiling, each external lead the SEC directory lists under its own name and ticker is first asked its public float, a lower bound on market capitalisation. Only a float that fails `verify_size` (half of it still above the ceiling) removes the lead. It is listed as rejected, "above the size limit", with the float and its date. No listing, no float or a failed read keeps the lead. Flag `V3_DISCOVERY_SIZE_PREFILTER_ENABLED`.
+2. Under a hard size ceiling, names recalled by the model come first in verification and screening, up to two thirds of the bound: the model is asked for names below the ceiling, a web search is not.
+3. Under a hard geography, a lead naming only venues outside it is verified last. It is never dropped: a foreign venue is not a foreign company.
+
+### Measured
+Against data.sec.gov on 2026-12-01: of 25 names of that run and its neighbours, 17 large ones were removed and no name below the ceiling, in 12.7 seconds. Envista and AtriCure (above the ceiling by less than the margin) stay and are decided by the full check.
+
+### Not changed
+- The verification (30) and screening (16) bounds.
+- A company whose float has collapsed by more than half since its 10-K would be removed wrongly; the rejection names the float and its date.
+
+### Consequences
+- One SEC read per external lead listed there. No migration.

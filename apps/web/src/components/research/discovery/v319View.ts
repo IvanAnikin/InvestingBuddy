@@ -540,6 +540,7 @@ const REJECTION_LABEL: Record<string, string> = {
   no_listing_evidence: "no official source confirmed the listing",
   fetch_failed: "the exchange directory could not be read",
   duplicate: "already in this run",
+  above_size_ceiling: "above the size limit — by its own public float",
   verification_budget_exhausted: "not checked — beyond this run's verification limit",
   no_search_provenance: "no executed search behind it",
 };
