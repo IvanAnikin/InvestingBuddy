@@ -67,7 +67,7 @@ _PRIMARY_DOC = re.compile(r"[A-Za-z0-9._-]+\.(?:htm|html)")
 _CIK = re.compile(r"[0-9]{1,10}")
 _SEP = r"\s*[.:\-–—]?\s*"
 _SECTIONS: dict[str, tuple[re.Pattern[str], re.Pattern[str]]] = {
-    "10-K": (re.compile(rf"\bitem\s*1{_SEP}business\b", re.IGNORECASE),
+    "10-K": (re.compile(rf"\bitem\s*1{_SEP}b\s?usiness\b", re.IGNORECASE),
              re.compile(r"\bitem\s*(?:1a|2)\b", re.IGNORECASE)),
     "20-F": (re.compile(rf"\bitem\s*4{_SEP}information\s+on\s+the\s+company\b",
                         re.IGNORECASE),
@@ -224,6 +224,57 @@ async def sec_business_section(
     return section, fetches
 
 
+# ── ADR-128: what the registrant says it IS ───────────────────────────────── #
+
+_SENTENCE_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z\u201c\"])")
+_OWN_WORDS = r"we|our company|the company|the registrant"
+#: "… is a leader in …", "we design, manufacture and sell …".
+_DEFINES = (r"(?:is|are)\s+(?:a|an|the|one\s+of)\b|"
+            r"(?:design|develop|manufactur|market|sell|commerciali[sz]|produc|mak)\w{0,6}\b")
+#: Words after the term that make it somebody else: a customer, a trade.
+_OTHERS_AFTER = re.compile(
+    r"^\W{0,3}(?:companies|manufacturers|makers|firms|businesses|customers|clients|oems|"
+    r"industry|industries|sector|sectors|market|markets|sponsors|regulations?|laws?|tax)\b",
+    re.IGNORECASE)
+#: Words before it that do: "software FOR medical device …", "services to …".
+_OTHERS_BEFORE = re.compile(
+    r"\b(?:for|to|serving|serve|serves|by|with|among|advances\s+in|against)\s+"
+    r"(?:[\w\u2019'-]+[\s,]+){0,4}$", re.IGNORECASE)
+_SELF_SPAN = 260
+
+
+def self_description(
+    text: str, terms: dict[str, re.Pattern[str]], *, name: str,
+) -> tuple[str, str] | None:
+    """``(term, sentence)`` where the registrant says it IS or MAKES the term, else None.
+
+    Stricter than ``exposures_from_text``, which reads any affirmative mention: Henry
+    Schein's section says "the proliferation of medical technology" and Elevance's
+    "advances in medical technology", and neither makes a medical device. The sentence
+    must have the registrant as its subject, define it before the term, and not speak of
+    the term as a customer, a market or a rule. Fails closed.
+    """
+    from app.services.director.thesis import _NEGATION_CUES, _WORD_TOKEN_RE
+    from app.services.discovery.identity import _GENERIC_TOKENS, name_tokens
+
+    tokens = [re.escape(t) for t in name_tokens(name) if t not in _GENERIC_TOKENS and len(t) > 2]
+    subject = re.compile(
+        rf"\b(?:{'|'.join([_OWN_WORDS, *tokens[:1]])})\b[^.]{{0,160}}?\b(?:{_DEFINES})",
+        re.IGNORECASE)
+    for sentence in _SENTENCE_RE.split(text or ""):
+        for term, pattern in terms.items():
+            for match in pattern.finditer(sentence):
+                before = sentence[max(0, match.start() - _SELF_SPAN): match.start()]
+                if subject.search(before) is None:
+                    continue
+                if _OTHERS_AFTER.search(sentence[match.end():]) or _OTHERS_BEFORE.search(before):
+                    continue
+                if any(w in _NEGATION_CUES for w in _WORD_TOKEN_RE.findall(before.lower())):
+                    continue
+                return term, " ".join(sentence.split())
+    return None
+
+
 def _remember(key: tuple[str, str], value: BusinessSection | None) -> None:
     if len(_CACHE) >= MAX_CACHE_ENTRIES:
         _CACHE.clear()
@@ -264,5 +315,6 @@ __all__ = [
     "issuer_cik",
     "latest_annual_document",
     "sec_business_exposures",
+    "self_description",
     "sec_business_section",
 ]

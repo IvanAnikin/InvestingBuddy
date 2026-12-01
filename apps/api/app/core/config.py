@@ -1283,6 +1283,9 @@ class Settings(BaseSettings):
     # V3.21.16 (ADR-127): under a hard size ceiling, a lead whose public float (SEC) proves
     # it above the ceiling takes no verification slot; it is listed with that figure.
     v3_discovery_size_prefilter_enabled: bool = True
+    # V3.21.17 (ADR-128): with live web search, a model-named company whose own 10-K / 20-F
+    # business section says it does what the thesis asks for may enter the shortlist.
+    v3_discovery_recall_filing_enabled: bool = True
     v3_discovery_max_screened: int = 16
     v3_discovery_screening_concurrency: int = 4
     v3_discovery_max_verifications_per_issuer: int = 5

@@ -907,6 +907,9 @@ async def run_dynamic_stage(
         await _attach_independent_matches(
             verified_external, path_b_passages, cfg=cfg, fetcher=fetcher, gate=gate,
         )
+    if recall_live:
+        await _attach_recall_filings(verified_external, intent=intent, cfg=cfg,
+                                     fetcher=fetcher, gate=gate)
     unverifiable: list[IdentityOutcome] = []
     for outcome in verified_external:
         if web_on and outcome.lead.discovery_mode == "search":
@@ -950,6 +953,9 @@ async def run_dynamic_stage(
                 identity_reason=outcome.rejection_reason,
                 mentions=_a3_mentions(outcome.lead, outcome.name),
                 surfaced_by=((outcome.lead.web or {}).get("surfaced_by") or []),
+                issuer_filing=any(
+                    m.get("method") == METHOD_SEC_BUSINESS
+                    for m in (outcome.lead.web or {}).get("mentions") or []),
             )
             _attach_admission(outcome.lead, recall_decision.to_dict())
         (identities if outcome.verified else stage.rejected).append(outcome)
@@ -1760,6 +1766,78 @@ async def _attach_regulated_passages(
         if entries:
             web["mentions"] = [*entries, *(web.get("mentions") or [])][:MAX_OFFICIAL_MENTIONS]
         o.lead.web = web
+
+
+#: ADR-128 — a sentence of the registrant's own "Item 1. Business".
+METHOD_SEC_BUSINESS = "sec_business_statement"
+MAX_RECALL_FILINGS = 20
+
+
+async def _attach_recall_filings(
+    outcomes: list[IdentityOutcome], *, intent: Any, cfg: Any, fetcher: Any, gate: Any,
+) -> None:
+    """ADR-128. For each VERIFIED recalled lead no fetched page ties to the theme: the
+    business section of its newest annual report, read from EDGAR, and the sentence in
+    which the registrant says it is or makes what the thesis asks for. Never raises."""
+    if cfg is None:
+        from app.core.config import settings as cfg  # noqa: PLW0127
+    if not getattr(cfg, "v3_discovery_recall_filing_enabled", False):
+        return
+    from app.services.discovery import admission as adm
+    from app.services.discovery import sec_business as sb
+    from app.services.discovery.screening import _terms
+    from app.services.web_research.discovery_stage import passage_ref
+
+    terms = _terms(intent)
+    if not terms or not sb.enabled(cfg):
+        return
+
+    async def _one(o: IdentityOutcome) -> None:
+        cik = sb.issuer_cik(o)
+        web = dict(o.lead.web or {})
+        if cik is None:
+            o.lead.web = {**web, "issuer_filing": {"read": False,
+                                                   "reason": "no_sec_registrant_found"}}
+            return
+        try:
+            async with gate:
+                section, _n = await sb.sec_business_section(cik, cfg=cfg, fetcher=fetcher)
+            found = sb.self_description(section.text, terms, name=o.name or o.lead.name
+                                        ) if section else None
+        except Exception as exc:  # noqa: BLE001 - one issuer costs that lead only
+            o.lead.web = {**web, "issuer_filing": {"read": False,
+                                                   "reason": type(exc).__name__[:60]}}
+            return
+        if section is None or found is None:
+            o.lead.web = {**web, "issuer_filing": {
+                "read": section is not None, "url": section.url if section else None,
+                "reason": ("no_statement_of_the_theme" if section
+                           else "no_readable_annual_report")}}
+            return
+        term, sentence = found
+        passage = _safe_text(sentence, 480) or ""
+        ref = passage_ref(section.url.split("/")[-2], passage)  # the accession number
+        web["mentions"] = [{
+            "evidence_id": ref, "passage_ref": ref, "kind": "paragraph",
+            "method": METHOD_SEC_BUSINESS, "source_class": "regulatory_filing",
+            "issuer_origin": True, "url": section.url, "domain": sb.SEC_ARCHIVE_HOST,
+            "hosts": [], "dimensions": ["theme_relevance"], "theme_terms": [term],
+            "catalyst_terms": [], "risk_terms": [], "passage": passage,
+            "injection_suspect": False, "query_id": None, "fetch_attempt_id": None,
+            "regulated_document": {"document_id": section.url.split("/")[-2],
+                                   "content_hash": None, "headline": f"Form {section.form}",
+                                   "published_at": section.filed, "venue": "US",
+                                   "source_system": "regulator_filing"},
+        }, *(web.get("mentions") or [])][:MAX_OFFICIAL_MENTIONS]
+        web["issuer_filing"] = {"read": True, "url": section.url, "form": section.form,
+                                "filed": section.filed}
+        o.lead.web = web
+
+    await asyncio.gather(*(_one(o) for o in [
+        o for o in outcomes
+        if o.verified and o.lead.discovery_mode == "model_recall"
+        and not any(adm.is_a3_passage(m) for m in (o.lead.web or {}).get("mentions") or [])
+    ][:MAX_RECALL_FILINGS]))
 
 
 #: Venues with an authoritative, permitted document source: SEC EDGAR, the ASX announcements
