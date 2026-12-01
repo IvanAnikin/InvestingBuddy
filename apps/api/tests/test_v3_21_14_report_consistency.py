@@ -321,8 +321,9 @@ async def test_an_answered_gap_is_closed_by_naming_its_finding() -> None:
         assert gaps["part"].status == ledger.GAP_OPEN
         assert gaps["part"].reconciliation_json["gap_status"] == "PARTIALLY_CLOSED"
         assert gaps["dividend"].status == ledger.GAP_OPEN
-        assert outcome.gap_answers["asked"] == 3
-        assert outcome.gap_answers["refused"] == {"no_shared_subject": 1}
+        # "No dividend policy" has no finding that could answer it: it is not asked.
+        assert outcome.gap_answers["open"] == 3 and outcome.gap_answers["asked"] == 2
+        assert outcome.gap_answers["verdicts"] == 2
         assert outcome.gap_reconciliation["gaps"][0]["gap_status"] == "CLOSED"
         assert outcome.gap_reconciliation["counts"]["closed"] == 1
     finally:

@@ -1623,7 +1623,7 @@ class Settings(BaseSettings):
     v3_results_release_enabled: bool = True
     v3_held_reading_enabled: bool = True
     v3_latest_period_enabled: bool = True
-    # V3.21.14 (ADR-125): one model call per report proposes which findings answer an open
+    # V3.21.14 (ADR-125): a few model calls propose which findings answer an open
     # gap; each proposal is checked deterministically before the gap closes.
     v3_gap_answers_enabled: bool = True
     # V3.21.9 (ADR-118): link the researched company to the entity master (same rules as
