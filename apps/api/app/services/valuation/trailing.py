@@ -26,7 +26,8 @@ BLOCK_VERSION = "2026-11-29.1"
 #: (key, label, unit, concepts in order of preference).
 FLOWS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
     ("revenue", "Revenue", "USD", (
-        "Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "SalesRevenueNet")),
+        "Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "SalesRevenueNet",
+        "RevenueFromContractWithCustomerIncludingAssessedTax")),
     ("operating_profit", "Operating profit", "USD", ("OperatingIncomeLoss",)),
     ("net_income", "Net income", "USD", ("NetIncomeLoss", "ProfitLoss")),
     ("eps_diluted", "Diluted EPS", "USD/shares", ("EarningsPerShareDiluted",)),

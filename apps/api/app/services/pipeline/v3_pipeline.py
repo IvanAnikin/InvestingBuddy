@@ -150,6 +150,8 @@ class V3ResearchOutcome:
     core_filings: dict[str, Any] = field(default_factory=dict)
     #: ADR-123 — what the held-filing reading read and how many findings it recorded.
     held_reading: dict[str, Any] = field(default_factory=dict)
+    #: ADR-125 — gaps the run's own findings answer. Empty when the step did not run.
+    gap_answers: dict[str, Any] = field(default_factory=dict)
     #: Non-US issuers: which official disclosures (UK FCA NSM / ASX) were secured into
     #: the corpus before the questions were asked, and why any was not.
     core_disclosures: dict[str, Any] = field(default_factory=dict)
@@ -271,6 +273,7 @@ class V3ResearchOutcome:
             "corpus_index": dict(self.corpus_index),
             "core_filings": dict(self.core_filings),
             **({"held_reading": dict(self.held_reading)} if self.held_reading else {}),
+            **({"gap_answers": dict(self.gap_answers)} if self.gap_answers else {}),
             "core_disclosures": dict(self.core_disclosures),
             "financial_statements_state": dict(self.financial_statements),
             "stage": dict(self.stage),
@@ -1333,6 +1336,9 @@ async def _run(
     #     current. A failure costs the reconciliation only: the gaps then stand as
     #     recorded, which is the fail-closed direction.
     await reconcile_step(session, run, company=company, outcome=outcome)
+    # 7b'. ADR-125 — a gap another finding of the run answers is not shown as a gap.
+    await gap_answers_step(session, run, company=company, outcome=outcome, cfg=cfg,
+                           client=model_routing.client_for(SLOT_RED_TEAM))
     # 7c. ADR-094 — the gap queue: every gap still open after reconciliation is re-read
     #     in the held primary documents by its own words (corpus only, no web, no
     #     model), or recorded as not needing one; each gets its result BEFORE the Chair
@@ -1701,6 +1707,56 @@ async def held_reading_step(
     except Exception as exc:  # noqa: BLE001 - an additive step must not end the run
         outcome.degraded.append(
             f"the held filings' key passages were not read ({type(exc).__name__})")
+
+
+async def gap_answers_step(
+    session: Any, run: Any, *, company: Any, outcome: Any, cfg: Any, client: Any,
+) -> None:
+    """Step 7b' (ADR-125). Never raises; in a SAVEPOINT. A failure leaves the gaps open."""
+    from app.services.pipeline import gap_answers
+
+    if not getattr(cfg, "v3_gap_answers_enabled", False) or client is None:
+        return
+    try:
+        async with session.begin_nested():
+            record = await gap_answers.answer_gaps(
+                session, run, client=client, subject_name=getattr(company, "name", None))
+        outcome.gap_answers = record
+        await _recount_gaps(session, run, outcome)
+    except Exception as exc:  # noqa: BLE001 - an additive step must not end the run
+        outcome.degraded.append(
+            "open gaps were not checked against the run's findings "
+            f"({type(exc).__name__}); they are shown as reconciled")
+
+
+async def _recount_gaps(session: Any, run: Any, outcome: Any) -> None:
+    """The reconciliation record's verdicts and counts after ADR-125 changed some."""
+    from sqlalchemy import select
+
+    from app.models.ledger import ResearchGap
+
+    record = outcome.gap_reconciliation
+    if not record:
+        return
+    rows = {str(r.id): r for r in (await session.execute(
+        select(ResearchGap).where(ResearchGap.research_run_id == run.id))).scalars().all()}
+    gaps = [
+        {**g, **{k: v for k, v in ((rows[g["gap_id"]].reconciliation_json or {}).items())
+                 if k in ("status", "gap_status", "finding_ids", "reasons",
+                          "closed_by_finding_id")}} if g.get("gap_id") in rows else g
+        for g in record.get("gaps") or []
+    ]
+    counts: dict[str, int] = {}
+    status_counts: dict[str, int] = {}
+    for row in rows.values():
+        status = str(row.reconciliation_status or "still_open")
+        shown = str((row.reconciliation_json or {}).get("gap_status") or "OPEN")
+        counts[status] = counts.get(status, 0) + 1
+        status_counts[shown] = status_counts.get(shown, 0) + 1
+    outcome.gap_reconciliation = {
+        **record, "gaps": gaps, "counts": dict(sorted(counts.items())),
+        "gap_status_counts": dict(sorted(status_counts.items())),
+    }
 
 
 async def gap_resolution_step(
@@ -2309,6 +2365,11 @@ async def _professional_report(
     )
     report = pr.assemble(inputs)
     report = await pr.edit(report, editor_client)
+    newest = pr.newest_quarter_sentence(report)
+    if newest is not None:
+        # ADR-125: only where the issuer's XBRL carries a newest quarter.
+        first = report["sections"][0]
+        first["sentences"] = [newest, *(first.get("sentences") or [])][:9]
     report["withheld_for_safety"] = withheld
     if valuation:
         # V3.20 slice 8.6 wiring (ADR-099): engine output, attached after the editor so no

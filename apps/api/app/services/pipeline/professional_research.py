@@ -951,9 +951,7 @@ def assemble(inputs: ReportInputs) -> dict[str, Any]:
             f["label"] for f in by_section["risks_and_counter_thesis"]
             if f["domain"] == "counter_thesis"
         ],
-        "catalyst_labels": [
-            f["label"] for f in by_section["growth_and_catalysts"] if f["domain"] == "catalysts"
-        ],
+        "catalyst_labels": catalyst_labels(by_section["growth_and_catalysts"]),
         "unestablished_thesis_dimensions": [
             d["dimension"] for d in thesis_section["dimensions"]
             if d["status"] == STATUS_NOT_ESTABLISHED
@@ -1069,6 +1067,110 @@ def _count(values: Any) -> dict[str, int]:
     for value in values:
         out[str(value)] = out.get(str(value), 0) + 1
     return dict(sorted(out.items()))
+
+
+#: ADR-125 — a filing's own existence is not a catalyst: report 24bafd37 led its catalysts
+#: with two 10-Q/A amendments adding trading-plan disclosure.
+_ADMINISTRATIVE_RE = re.compile(
+    r"\b10-[KQ]/A\b|\bamendment no\b|\b10b5-1\b|\bheadline results\b.{0,80}\bstated in\b|"
+    r"\bnewest disclosure\b|\bwas (?:filed|published) on\b|\bsigned by\b|\bexhibit list\b",
+    re.IGNORECASE)
+_EVENT_RE = re.compile(
+    r"\b(?:guid(?:es|ed|ance)|outlook|expects?|expected|targets?|launch\w*|clearances?|"
+    r"cleared|510\(k\)|approv\w+|submi(?:t|ssion)\w*|milestones?|trial|readout|"
+    r"commission\w*|start[- ]?up|contract award\w*|backlog|expir\w+|matur\w+)\b",
+    re.IGNORECASE)
+
+
+def catalyst_labels(findings: Sequence[Mapping[str, Any]]) -> list[str]:
+    """The catalyst findings' labels: outlook and product or regulatory events first,
+    other facts next, a filing's administrative amendments only when nothing else is
+    held (ADR-125). The order within each is the section's."""
+    events: list[str] = []
+    other: list[str] = []
+    administrative: list[str] = []
+    for f in findings:
+        if f.get("domain") != "catalysts":
+            continue
+        text = str(f.get("statement") or "")
+        if _ADMINISTRATIVE_RE.search(text):
+            administrative.append(str(f["label"]))
+        elif _is_non_actual(f.get("statement_kind")) or _EVENT_RE.search(text):
+            events.append(str(f["label"]))
+        else:
+            other.append(str(f["label"]))
+    return [*events, *other] or administrative
+
+
+_DIRECTION_FLAT_PCT = 0.5
+
+
+def _direction(item: Mapping[str, Any]) -> str | None:
+    """One figure's direction against a year earlier, in words (no figure)."""
+    try:
+        value, prior = float(item["value"]), float(item["prior"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    name = str(item.get("label") or "").lower()
+    if prior <= 0 < value:
+        return f"{name} turned positive"
+    if value < 0 <= prior:
+        return f"{name} turned negative"
+    if value < 0 and prior < 0:
+        return f"{name} stayed negative, a {'smaller' if value > prior else 'larger'} loss"
+    if prior == 0:
+        return None
+    change = (value / prior - 1.0) * 100.0
+    if abs(change) < _DIRECTION_FLAT_PCT:
+        return f"{name} was little changed"
+    return f"{name} {'rose' if change > 0 else 'fell'}"
+
+
+def newest_quarter_sentence(report: Mapping[str, Any]) -> dict[str, Any] | None:
+    """ADR-125 — the newest quarter's direction, deterministically, from the XBRL block.
+
+    Stated first in every synthesis, whoever wrote the rest: a full-year rise over a
+    quarter in which profit fell is the one thing a reader must not have to find. In
+    words, because the figures stand in the newest-period table; the labels are the
+    findings that state the same quarter's profit.
+    """
+    capacity = next((s for s in report.get("sections") or ()
+                     if s.get("key") == "financial_capacity"), None)
+    block = (capacity or {}).get("latest_period") or {}
+    wanted = ("revenue", "operating_profit", "net_income")
+    items = {str(q.get("key")): q for q in block.get("quarter") or ()}
+    parts = [d for d in (_direction(items[k]) for k in wanted if k in items) if d]
+    if not parts:
+        return None
+    joined = parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
+    labels = [
+        f["label"] for s in report.get("sections") or () for f in s.get("findings") or ()
+        if _states_quarter_profit(f, str(block.get("period_end") or ""))
+    ][:2]
+    return {
+        "text": (f"In the newest reported quarter {joined} against the same quarter a year "
+                 "earlier; the figures are in the newest-period table."),
+        "labels": labels,
+        "author": "deterministic",
+    }
+
+
+_QUARTER_PROFIT_RE = re.compile(
+    r"\b(?:operating (?:income|profit)|income from operations|net income|revenue)\b",
+    re.IGNORECASE)
+
+
+def _states_quarter_profit(finding: Mapping[str, Any], period_end: str) -> bool:
+    from app.services.pipeline.gap_answers import periods_of
+
+    try:
+        year, month = int(period_end[:4]), int(period_end[5:7])
+    except ValueError:
+        return False
+    statement = str(finding.get("statement") or "")
+    return (f"{year}-Q{(month + 2) // 3}" in periods_of(statement)
+            and len(_QUARTER_PROFIT_RE.findall(statement)) > 0
+            and bool(re.search(r"\b(?:vs|versus|from|fell|rose|down|up)\b", statement)))
 
 
 def _informativeness(finding: Mapping[str, Any]) -> tuple[int, float]:
@@ -1203,6 +1305,16 @@ _EDITOR_FORBIDDEN_RE = re.compile(
     r"fair\s+value|intrinsic\s+value|valuation\s+gap|compelling|must-own|opportunity\s+to\s+invest)\b",
     re.IGNORECASE,
 )
+#: ADR-125 — words that name a PERIOD, or the "510(k)" pathway, are not figures. Without
+#: this, rule 4e ("say what the newest quarter did") asked for sentences the figure check
+#: refused: report 24bafd37 lost five and stated no fall in quarterly profit.
+_PERIOD_WORDS_RE = re.compile(
+    r"\b(?:newest|latest|most\s+recent|recent|last|prior|previous|year-ago|same|this|that|the|"
+    r"first|second|third|fourth|fiscal|each|per)\s+(?:fiscal\s+)?quarters?\b(?!\s+of\b)"
+    r"|\bquarter-on-quarter\b|\bquarterly\b"
+    r"|\b(?:three|six|nine|twelve)[-\s]months?\b|\b510\s?\(k\)",
+    re.IGNORECASE,
+)
 _SENTENCE_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z\"'(])")
 MIN_SENTENCE_WORDS = 5
 
@@ -1238,7 +1350,8 @@ def validate_sentence(
     body = _LABEL_WITH_SPACE_RE.sub("", sentence)
     if len(re.findall(r"[A-Za-z]{2,}", body)) < MIN_SENTENCE_WORDS:
         return False, "too_short"
-    if _DIGIT_RE.search(body) or _NUMBER_WORDS_RE.search(body):
+    plain = _PERIOD_WORDS_RE.sub(" ", body)
+    if _DIGIT_RE.search(plain) or _NUMBER_WORDS_RE.search(plain):
         return False, "states_a_figure"
     if safety_terms.scan_value(body, path="editor") or _EDITOR_FORBIDDEN_RE.search(body):
         return False, "prohibited_language"
@@ -1277,6 +1390,37 @@ def _split_sentences(text: str) -> list[str]:
     return [part.strip() for part in _SENTENCE_RE.split(text or "") if part.strip()]
 
 
+async def _ask_editor(client: Any, system: str, user: str) -> Any:
+    if hasattr(client, "complete_json"):
+        return await client.complete_json(
+            system, user, max_tokens=EDITOR_MAX_TOKENS, timeout=EDITOR_TIMEOUT
+        )
+    response = await client.complete(
+        system=system, user=user, max_tokens=EDITOR_MAX_TOKENS, timeout=EDITOR_TIMEOUT,
+    )
+    return getattr(response, "payload", None) or {}
+
+
+async def _rewrite_without_figures(
+    client: Any, system: str, sentences: Sequence[str],
+) -> list[str]:
+    """The sentences without their figures, labels kept. A failure costs the rewrite only."""
+    listed = "\n".join(f"- {s}" for s in sentences)
+    try:
+        payload = await _ask_editor(client, system, (
+            "These sentences of yours were refused because they state a figure (rule 2). "
+            "Rewrite each with the same meaning and the SAME labels, with no digit and no "
+            "number word, adding nothing. Return ONLY JSON: "
+            '{"synthesis": [str, ...]}\n' + listed))
+    except Exception:  # noqa: BLE001 - an optional rewrite never costs the report
+        return []
+    raw = payload.get("synthesis") if isinstance(payload, dict) else None
+    allowed = {label for s in sentences for label in _labels_in(s)}
+    out = [p for text in (raw if isinstance(raw, list) else [])
+           for p in _split_sentences(str(text))]
+    return [s for s in out if set(_labels_in(s)) <= allowed][: len(sentences)]
+
+
 async def edit(report: dict[str, Any], client: Any) -> dict[str, Any]:
     """Let a model write the synthesis and section leads, keeping only what passes."""
     from app.services import material_events
@@ -1301,6 +1445,8 @@ async def edit(report: dict[str, Any], client: Any) -> dict[str, Any]:
         "1. Every sentence MUST end with the label(s) of the finding(s) it rests on, "
         "e.g. 'Copper is the largest of the company's products [F4].'\n"
         "2. State NO figures — no digits, no numbers in words, no years, no percentages. "
+        "Name periods in words ('the newest quarter', 'the nine months to date', 'the last "
+        "fiscal year') and directions ('rose', 'fell', 'grew faster'). "
         "The reader follows the label to the finding for the figure.\n"
         "3. Never characterise the shares or their price: no rating, recommendation, "
         "target, fair value, 'cheap', 'attractive', 'upside' or similar.\n"
@@ -1351,16 +1497,7 @@ async def edit(report: dict[str, Any], client: Any) -> dict[str, Any]:
     user = "\n".join(lines)[:40_000]
 
     try:
-        if hasattr(client, "complete_json"):
-            payload = await client.complete_json(
-                system, user, max_tokens=EDITOR_MAX_TOKENS, timeout=EDITOR_TIMEOUT
-            )
-        else:
-            response = await client.complete(
-                system=system, user=user, max_tokens=EDITOR_MAX_TOKENS,
-                timeout=EDITOR_TIMEOUT,
-            )
-            payload = getattr(response, "payload", None) or {}
+        payload = await _ask_editor(client, system, user)
     except Exception as exc:  # noqa: BLE001 - the editor costs prose, never the report
         report["editor"] = {"used": False, "reason": f"editor_failed:{type(exc).__name__}"}
         return report
@@ -1372,6 +1509,7 @@ async def edit(report: dict[str, Any], client: Any) -> dict[str, Any]:
     kept: list[dict[str, Any]] = []
     raw = payload.get("synthesis")
     candidates = raw if isinstance(raw, list) else _split_sentences(str(raw or ""))
+    with_figure: list[str] = []
     for text in candidates[:10]:
         for sentence in _split_sentences(str(text)):
             ok, reason = validate_sentence(sentence, findings_by_label, subject)
@@ -1380,6 +1518,18 @@ async def edit(report: dict[str, Any], client: Any) -> dict[str, Any]:
                              "labels": _labels_in(sentence)})
             else:
                 rejected[str(reason)] = rejected.get(str(reason), 0) + 1
+                if reason == "states_a_figure":
+                    with_figure.append(sentence)
+    rewritten = 0
+    if with_figure:
+        # ADR-125: the sentences lost to a figure are the concrete ones. One more call
+        # rewrites them without the figure; each rewrite passes the same checks.
+        for sentence in await _rewrite_without_figures(client, system, with_figure[:6]):
+            ok, _reason = validate_sentence(sentence, findings_by_label, subject)
+            if ok:
+                rewritten += 1
+                kept.append({"text": _strip_labels(sentence),
+                             "labels": _labels_in(sentence)})
     synthesis = report["sections"][0]
     if len(kept) >= MIN_SYNTHESIS_SENTENCES:
         synthesis["sentences"] = kept[:8]
@@ -1406,6 +1556,7 @@ async def edit(report: dict[str, Any], client: Any) -> dict[str, Any]:
         "used": True,
         "synthesis_sentences_kept": len(kept) if len(kept) >= MIN_SYNTHESIS_SENTENCES else 0,
         "leads_kept": leads_kept,
+        **({"sentences_rewritten": rewritten} if rewritten else {}),
         "rejected_by_reason": dict(sorted(rejected.items())),
         "fallback": synthesis["author"] == "deterministic",
         "checks": (

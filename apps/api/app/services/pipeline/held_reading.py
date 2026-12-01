@@ -35,7 +35,7 @@ from app.services.ledger import store as ledger
 
 logger = logging.getLogger(__name__)
 
-MAX_READS = 10
+MAX_READS = 11
 MAX_SECONDS = 300.0
 MAX_PASSAGES = 8
 #: Of those, how many the newest filings (within this many days of the newest) lead with.
@@ -72,7 +72,9 @@ CORE_READS: tuple[Read, ...] = (
          "against a year earlier, and the stated cause of the change"),
     Read("balance_sheet_risk", ("total_debt", "commitments"),
          "credit facilities and debt: amounts drawn and available, maturity, interest and "
-         "the covenants that apply"),
+         "the covenants that apply",
+         "credit agreement revolving credit facility scheduled maturity date financial "
+         "covenants maximum leverage ratio borrowings outstanding"),
     Read("material_risks", ("legal",),
          "legal proceedings and investigations: the parties, what is alleged, the current "
          "status or outcome and its date",
@@ -80,9 +82,16 @@ CORE_READS: tuple[Read, ...] = (
     Read("capital_allocation", ("capital_returns", "acquisitions"),
          "share repurchases (amount, period, authorisation left) and acquisitions (price, "
          "contingent payments)"),
-    Read("upcoming_catalysts", ("guidance", "regulatory_status"),
-         "the company's own outlook with its figures and period, and dated or announced "
-         "future events: product launches, regulatory submissions, clearances"),
+    Read("upcoming_catalysts", ("guidance",),
+         "the company's own outlook with its figures and period"),
+    # ADR-125: its own read. One read for outlook AND products spent its passages on the
+    # outlook: Tactile's 10-Q states the AffloVest Gen 6 clearance (April 2026) and launch
+    # (June 2026), and the report said no new product was named.
+    Read("upcoming_catalysts", ("regulatory_status",),
+         "products cleared, approved, submitted or launched, each with its date and what "
+         "it is for, newest first, and any launch or submission announced for the future",
+         "received 510(k) clearance approval commercially launched next-generation product "
+         "submission expected launch"),
     Read("customers_and_end_markets", ("customer_concentration",),
          "each payer's or customer's share of revenue with its period",
          "payers insurers Medicare customers accounted percent of total revenue"),
