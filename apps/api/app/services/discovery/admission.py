@@ -77,6 +77,8 @@ CODE_THEME_EVIDENCE_MISSING = "theme_evidence_missing"
 #: A model-recalled lead that, with live search available, no executed search plus fetched
 #: page corroborated: shown in "also surfaced", never in the quota.
 CODE_RECALL_NOT_CORROBORATED = "recall_not_corroborated"
+#: ADR-128 — what stood in for A1 on a recalled lead.
+BASIS_ISSUER_FILING = "issuer_filing"
 #: A search lead on a venue with no official directory, whose listing no official page
 #: confirmed: ``eligible_unverified(identity)`` — shown, never admitted (a page's own text
 #: can never verify the listing of the company it names).
@@ -388,6 +390,7 @@ def decide_recall(
     identity_reason: str | None = None,
     mentions: Sequence[Mapping[str, Any]] = (),
     surfaced_by: Sequence[str] = (),
+    issuer_filing: bool = False,
 ) -> AdmissionDecision:
     """A1–A3 for a model-recalled lead WHILE live web search is available.
 
@@ -398,6 +401,12 @@ def decide_recall(
     silently dropped, never filling the quota. A failed A2 is a rejection, as in V3.19.
     The lead KEEPS ``discovery_mode="model_recall"`` as its origin; ``surfaced_by`` lists the
     search results that corroborate it.
+
+    ``issuer_filing`` (ADR-128, owner decision 2026-12-01): the registrant's own annual
+    report, read from SEC EDGAR, says it is or makes what the thesis asks for. A regulated
+    document the platform fetched stands in for A1 and A3, so the lead does not exist only
+    because a model named it. It is ``labelled`` by its origin, never ``admitted``: no
+    search surfaced it, and the filing is the issuer's word, not independent corroboration.
     """
     evidence = a3_evidence_ids(mentions)
     summary = theme_evidence_summary(mentions)
@@ -417,6 +426,12 @@ def decide_recall(
     if not evidence:
         rules["A3"]["code"] = CODE_THEME_EVIDENCE_MISSING
         failed.append(CODE_THEME_EVIDENCE_MISSING)
+    if failed and issuer_filing and evidence:
+        rules["A1"] = {"passed": has_provenance, "waived_by": BASIS_ISSUER_FILING}
+        return AdmissionDecision(
+            STATE_LABELLED, rules, [], evidence_ids=evidence, source_label=MODE_MODEL_RECALL,
+            detail="named by a model; the issuer's own annual report says what it does",
+            theme_evidence=summary)
     if failed:
         return AdmissionDecision(
             STATE_ALSO_SURFACED, rules, [CODE_RECALL_NOT_CORROBORATED, *failed],

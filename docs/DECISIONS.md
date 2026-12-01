@@ -11364,3 +11364,24 @@ Against data.sec.gov on 2026-12-01: of 25 names of that run and its neighbours, 
 
 ### Consequences
 - One SEC read per external lead listed there. No migration.
+
+## ADR-128: A Recalled Name Its Own Annual Report Describes
+
+**Date:** 2026-12-01 · **Status:** Accepted (V3.21.17) · **Owner decision** of 2026-12-01, relaxing the open-web W6b rule that a recalled name needs an executed search.
+**Trigger:** staging run `7f72827d`. Artivion (USD 0.92bn, revenue +12.5% over nine months) met size and growth and was shown only under "also surfaced": with live web search, no fetched page named it, and its own filing was not read.
+
+### Decision
+1. While live search runs, a model-recalled lead whose listing is verified (A2) and which no acceptable fetched passage ties to the theme has the business section of its newest 10-K or 20-F read from EDGAR.
+2. One sentence must have the registrant as its subject, say it is or makes the requested term, and not speak of the term as a customer, a market or a rule (`sec_business.self_description`). An affirmative mention, which is enough for an exposure, is not enough here.
+3. That sentence stands in for A1 and A3. The lead is `labelled` by its origin, never `admitted`: the filing is the issuer's word, so corroboration stays `issuer_only`. The hard requirements (A4) apply unchanged. Flag `V3_DISCOVERY_RECALL_FILING_ENABLED`.
+4. The section heading is recognised when markup splits its first letter ("ITEM 1. B usiness", STAAR Surgical).
+
+### Measured
+Against EDGAR on 2026-12-01: accepted Artivion, AngioDynamics, iRadimed, Apyx, LeMaitre, Tactile and UFP Technologies; refused Henry Schein, Elevance, Veeva, IQVIA and Pfizer. Neuronetics, Milestone Scientific, STAAR and PROCEPT do not use the words in that section and are not accepted.
+
+### Not changed
+- With no filing statement the lead stays in "also surfaced" with `recall_not_corroborated`.
+- Non-SEC issuers have no such source here.
+
+### Consequences
+- At most twenty registrants, two SEC reads each, cached for the day. No migration.
