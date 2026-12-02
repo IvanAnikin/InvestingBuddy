@@ -18,7 +18,11 @@ import pytest
 from httpx import AsyncClient
 
 from app.integrations.providers.eodhd_price_only_provider import EodhdPriceOnlyProvider
-from app.integrations.providers.eodhd_provider import EodhdNotFoundError
+from app.integrations.providers.eodhd_provider import (
+    EodhdAuthError,
+    EodhdNotFoundError,
+    EodhdRateLimitError,
+)
 from app.models.report import Report
 from app.services import report_market_data_service as svc
 from app.services.discovery.directories import annual_revenue_pair, annual_usd_facts_by_end
@@ -214,8 +218,15 @@ async def test_no_api_key_makes_price_unavailable(
 # ---------------------------------------------------------------------------
 
 
-async def test_downsampling_keeps_at_most_260_and_the_last_point(eod, sec) -> None:
-    eod.rows = _price_rows(1000)
+async def test_daily_points_are_kept_for_five_years(eod, sec) -> None:
+    """ADR-131: the period switch needs every trading day, so ~1,260 points stay."""
+    eod.rows = _price_rows(1260)
+    price = (await svc.market_data_for("RPD", "US"))["price"]
+    assert len(price.points) == len({r["date"] for r in eod.rows})
+
+
+async def test_downsampling_keeps_at_most_the_cap_and_the_last_point(eod, sec) -> None:
+    eod.rows = _price_rows(3000)
     price = (await svc.market_data_for("RPD", "US"))["price"]
     assert len(price.points) <= svc.MAX_PRICE_POINTS
     assert price.points[-1].d == eod.rows[-1]["date"]
@@ -238,6 +249,17 @@ async def test_unknown_symbol_and_fetch_failure(eod, sec) -> None:
     assert (await svc.market_data_for("ZZZZ", "US"))["price"].reason == "unknown_symbol"
     eod.raise_exc = RuntimeError("boom")
     assert (await svc.market_data_for("YYYY", "US"))["price"].reason == "fetch_failed"
+
+
+async def test_a_used_up_quota_is_said_and_not_cached(eod, sec) -> None:
+    """ADR-131: HTTP 429 is "rate_limited", retried on the next request."""
+    eod.raise_exc = EodhdRateLimitError("429")
+    assert (await svc.market_data_for("RPD", "US"))["price"].reason == "rate_limited"
+    eod.raise_exc = None
+    eod.rows = _price_rows(5)
+    assert (await svc.market_data_for("RPD", "US"))["price"].state == "ok"
+    eod.raise_exc = EodhdAuthError("403")
+    assert (await svc.market_data_for("QQQ", "US"))["price"].reason == "auth_failed"
 
 
 # ---------------------------------------------------------------------------

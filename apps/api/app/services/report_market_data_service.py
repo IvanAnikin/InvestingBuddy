@@ -3,9 +3,12 @@
 Two read-only blocks, fetched concurrently and cached in-process for 12 hours per
 (ticker, exchange) so repeated PDF downloads do not re-hit the sources:
 
-* ``price`` — EODHD end-of-day closes (the free plan may return about a year only;
-  whatever comes back is used). The API key is a query parameter the provider adds
-  itself; the URL returned here is built without it and stripped of any credential.
+* ``price`` — EODHD end-of-day closes, every trading day of up to five years (the free
+  plan may return about a year only; whatever comes back is used). Daily points let
+  the report page and the PDF draw a week or three months as well as the whole span
+  (ADR-131); only a longer series than ``MAX_PRICE_POINTS`` is thinned. The API key
+  is a query parameter the provider adds itself; the URL returned here is built
+  without it and stripped of any credential.
 * ``financials`` — the issuer's own SEC XBRL 10-K facts (US filers only): revenue,
   net income and operating income per fiscal year, as filed, in USD units.
 
@@ -25,7 +28,11 @@ from typing import Any
 
 from app.integrations.financial_data_provider import ProviderStatus
 from app.integrations.providers.eodhd_price_only_provider import EodhdPriceOnlyProvider
-from app.integrations.providers.eodhd_provider import EodhdNotFoundError
+from app.integrations.providers.eodhd_provider import (
+    EodhdAuthError,
+    EodhdNotFoundError,
+    EodhdRateLimitError,
+)
 from app.integrations.providers.sec_edgar_fundamentals import (
     SecEdgarFundamentalsProvider,
     SecExchangeNotSupportedError,
@@ -53,7 +60,8 @@ logger = logging.getLogger(__name__)
 
 CACHE_TTL_SECONDS = 12 * 3600
 _CACHE_MAX_ENTRIES = 256
-MAX_PRICE_POINTS = 260
+#: Five years of trading days is about 1,260; the cap only guards a longer series.
+MAX_PRICE_POINTS = 1400
 MAX_FISCAL_YEARS = 5
 PRICE_LOOKBACK_DAYS = 5 * 365
 #: Per-call bounds; the whole request stays far below the 300 s gunicorn timeout.
@@ -125,6 +133,11 @@ async def _price_block(ticker: str, exchange: str | None, today: date) -> PriceB
         )
     except EodhdNotFoundError:
         return _price_unavailable("unknown_symbol", currency)
+    except EodhdRateLimitError:
+        # The provider's request quota is used up (HTTP 429); said as such, not cached.
+        return _price_unavailable("rate_limited", currency)
+    except EodhdAuthError:
+        return _price_unavailable("auth_failed", currency)
     except Exception:  # noqa: BLE001 - an unreadable price history is an absent one
         return _price_unavailable("fetch_failed", currency)
     # The chart uses the split- and dividend-adjusted close: an unadjusted series shows
@@ -302,7 +315,7 @@ async def market_data_for(
     payload = {"retrieved_at": datetime.now(timezone.utc), "cik": cik,
                "price": price, "financials": financials}
     # A transient failure is not cached: the next download retries it.
-    if "fetch_failed" not in (price.reason, financials.reason):
+    if not {"fetch_failed", "rate_limited"} & {price.reason, financials.reason}:
         if len(_CACHE) >= _CACHE_MAX_ENTRIES:
             _CACHE.pop(min(_CACHE, key=lambda k: _CACHE[k][0]))
         _CACHE[key] = (time.monotonic(), payload)

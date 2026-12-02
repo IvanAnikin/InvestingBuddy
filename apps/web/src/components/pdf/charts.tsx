@@ -35,11 +35,14 @@ export type PricePoint = { d: string; c: number };
 
 /** End-of-day closes as an area line; coloured by the sign of the change over the window. */
 export function PriceChart({
+  id = "pf",
   points,
   width,
   height,
   emptyText = "No price series available",
 }: {
+  /** Gradient id; two charts on one page need two. */
+  id?: string;
   points: PricePoint[];
   width: number;
   height: number;
@@ -63,7 +66,7 @@ export function PriceChart({
   return (
     <Svg width={width} height={height}>
       <Defs>
-        <LinearGradient id="pf" x1="0" y1="0" x2="0" y2="1">
+        <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
           <Stop offset="0" stopColor={stroke} stopOpacity={0.28} />
           <Stop offset="1" stopColor={stroke} stopOpacity={0} />
         </LinearGradient>
@@ -76,7 +79,7 @@ export function PriceChart({
           </SvgText>
         </G>
       ))}
-      <Path d={area} fill="url(#pf)" />
+      <Path d={area} fill={`url(#${id})`} />
       <Path d={line} stroke={stroke} strokeWidth={1.2} fill="none" />
       <Circle cx={x(points.length - 1)} cy={y(last.c)} r={2.2} fill={stroke} />
       {labelIndexes(points.length, 6).map((i) => (

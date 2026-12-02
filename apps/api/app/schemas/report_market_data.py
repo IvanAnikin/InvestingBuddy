@@ -15,7 +15,10 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 BlockState = Literal["ok", "unavailable"]
-PriceReason = Literal["no_api_key", "unknown_symbol", "fetch_failed", "no_ticker", "no_prices"]
+PriceReason = Literal[
+    "no_api_key", "unknown_symbol", "fetch_failed", "no_ticker", "no_prices",
+    "rate_limited", "auth_failed",
+]
 FinancialsReason = Literal[
     "no_cik", "not_a_us_filer", "fetch_failed", "no_annual_facts", "no_ticker"
 ]

@@ -211,6 +211,23 @@ export async function fetchReportMarketData(id: string): Promise<ReportMarketDat
   return apiFetch<ReportMarketData>(`/api/v1/reports/${encodeURIComponent(id)}/market-data`);
 }
 
+const marketDataRequests = new Map<string, Promise<ReportMarketData>>();
+
+/**
+ * The report's market data, fetched once per page load (ADR-131): the price chart on the
+ * report page and the PDF button share one request. A failed request is forgotten, so
+ * the next caller retries it.
+ */
+export function loadReportMarketData(id: string): Promise<ReportMarketData> {
+  let request = marketDataRequests.get(id);
+  if (!request) {
+    request = fetchReportMarketData(id);
+    marketDataRequests.set(id, request);
+    request.catch(() => marketDataRequests.delete(id));
+  }
+  return request;
+}
+
 // Phase 32A Slice 5B.3 — primary-document/OCR ingestion provenance for one
 // report (admin-only diagnostic view; a report with no ingestion activity
 // returns an honest all-zero summary, not an error).

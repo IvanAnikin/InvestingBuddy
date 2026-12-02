@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import { Document, Link, Page, Text, View } from "@react-pdf/renderer";
 import { C, s } from "./theme";
 import { FinancialBars, PriceChart } from "./charts";
-import { day } from "./format";
+import { day, pct } from "./format";
 import type { BriefItem, InvestorBrief, Kpi } from "./investorBrief";
 
 const CONTENT_W = 595.28 - 72;
@@ -106,15 +106,28 @@ export default function InvestorBriefPdf({ brief, generatedAt }: { brief: Invest
           </View>
         )}
 
-        {/* Price */}
-        <ChartCard title="Share price" caption={brief.price.caption}>
-          <PriceChart
-            points={brief.price.points}
-            width={CONTENT_W - 20}
-            height={112}
-            emptyText={brief.price.unavailable ?? "No price series available"}
-          />
-        </ChartCard>
+        {/* Price: all loaded history and the last 12 months side by side (ADR-131). */}
+        <View style={{ flexDirection: "row" }}>
+          {brief.price.charts.map((c, i) => {
+            const cw = brief.price.charts.length === 2 ? half : CONTENT_W;
+            return (
+              <View key={c.title} style={{ width: cw, marginRight: i === 0 && brief.price.charts.length === 2 ? 10 : 0 }}>
+                <ChartCard
+                  title={c.change === null ? c.title : `${c.title} · ${pct(c.change)}`}
+                  caption={c.range ? `${c.range} · ${brief.price.caption}` : brief.price.caption}
+                >
+                  <PriceChart
+                    id={`pf${i}`}
+                    points={c.points}
+                    width={cw - 20}
+                    height={112}
+                    emptyText={brief.price.unavailable ?? "No price series available"}
+                  />
+                </ChartCard>
+              </View>
+            );
+          })}
+        </View>
 
         {/* Financials + summary */}
         <View style={{ flexDirection: "row", marginTop: 6 }}>

@@ -1421,13 +1421,15 @@ Response `200 OK`:
   `change_pct` use EODHD's split- and dividend-adjusted close (`adjusted: true`) when every
   point has one, otherwise the raw close (`adjusted: false`); an unadjusted series shows a
   stock split as a crash (POWL, March 2026). `last_close` is always the traded close. Closes ≤ 0 are dropped,
-  points are sorted by date and evenly downsampled to at most 260 (first and last kept
-  exactly). `change_pct` = last vs first close of the returned window, 2 dp. `currency`
+  points are sorted by date and kept daily: every trading day, about 1,260 for five years, so
+  the report page can draw a week or three months (ADR-131); only a series longer than
+  1,400 points is evenly thinned (first and last kept exactly). `change_pct` = last vs first close of the returned window, 2 dp. `currency`
   is the venue's quote currency. `source_url` is built without the key and stripped of
   any credential parameter — the EODHD key never appears in the response or the logs.
   `reason` when unavailable: `no_api_key` (no `EODHD_API_KEY`; no call is made),
-  `unknown_symbol` (EODHD 404), `fetch_failed`, `no_prices` (no positive close
-  returned), `no_ticker`.
+  `unknown_symbol` (EODHD 404), `rate_limited` (EODHD 429, the request quota is used up;
+  not cached), `auth_failed` (EODHD 401/403), `fetch_failed`, `no_prices` (no positive
+  close returned), `no_ticker`.
 - **financials** — US filers only. CIK via `SecEdgarFundamentalsProvider.resolve_cik`
   (non-US venues refused before any network call); SEC `companyconcept` JSON from
   `data.sec.gov` through `safe_fetch_document` (allowlisted host, IP-checked). Revenue

@@ -85,6 +85,67 @@ test.describe("PDF export", () => {
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
   });
 
+  test("the price chart switches between all history, a year, three months and a week", async ({ page }) => {
+    // Two years of daily closes, rising 10 cents a day from 10.00 (ADR-131).
+    const start = Date.UTC(2024, 10, 20);
+    const points = Array.from({ length: 731 }, (_, i) => ({
+      d: new Date(start + i * 86_400_000).toISOString().slice(0, 10),
+      c: Number((10 + i * 0.1).toFixed(2)),
+    }));
+    const long = {
+      ...MARKET_DATA,
+      price: { ...MARKET_DATA.price, points, first_date: points[0].d, last_date: points[730].d, last_close: points[730].c },
+    };
+    let calls = 0;
+    await page.route(`**/api/admin/proxy/api/v1/reports/${PRO_REPORT_ID}/market-data`, (route) => {
+      calls += 1;
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(long) });
+    });
+    await page.goto(`/research/reports/${PRO_REPORT_ID}`);
+    const chart = page.getByTestId("price-history");
+    await expect(chart).toContainText("Share price");
+    // The default is the last year: 2025-11-20 .. 2026-11-20 is 366 closes.
+    await expect(page.getByTestId("price-period-1y")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("price-chart-svg")).toHaveAttribute("data-points", "366");
+    await page.getByTestId("price-period-all").click();
+    await expect(page.getByTestId("price-chart-svg")).toHaveAttribute("data-points", "731");
+    // 83.00 over 10.00 → +730.0%
+    await expect(page.getByTestId("price-chart-change")).toHaveText("+730.0%");
+    await page.getByTestId("price-period-3m").click();
+    await expect(page.getByTestId("price-chart-svg")).toHaveAttribute("data-points", "93");
+    await page.getByTestId("price-period-1w").click();
+    await expect(page.getByTestId("price-chart-svg")).toHaveAttribute("data-points", "8");
+    // Hovering shows a date and close.
+    const box = await page.getByTestId("price-chart-svg").boundingBox();
+    await page.mouse.move((box?.x ?? 0) + (box?.width ?? 0) - 20, (box?.y ?? 0) + 40);
+    await expect(page.getByTestId("price-chart-tooltip")).toContainText("USD");
+    // The PDF button reuses the chart's request.
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("report-pdf-download").click()]);
+    const pdf = await readPdf(await download.path());
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(calls).toBe(1);
+  });
+
+  test("a period the loaded history does not reach is not offered", async ({ page }) => {
+    await page.route(`**/api/admin/proxy/api/v1/reports/${PRO_REPORT_ID}/market-data`, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(MARKET_DATA) }),
+    );
+    await page.goto(`/research/reports/${PRO_REPORT_ID}`);
+    // Under a year of closes: "All" is the default and "1Y" is disabled.
+    await expect(page.getByTestId("price-period-all")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("price-period-1y")).toBeDisabled();
+    await expect(page.getByTestId("price-period-3m")).toBeEnabled();
+  });
+
+  test("a missing price series says why", async ({ page }) => {
+    const none = { ...MARKET_DATA, price: { ...MARKET_DATA.price, state: "unavailable", reason: "fetch_failed", points: [] } };
+    await page.route(`**/api/admin/proxy/api/v1/reports/${PRO_REPORT_ID}/market-data`, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(none) }),
+    );
+    await page.goto(`/research/reports/${PRO_REPORT_ID}`);
+    await expect(page.getByTestId("price-history")).toContainText("the price provider could not be reached");
+  });
+
   test("the report shows the newest quarter beside a year earlier", async ({ page }) => {
     await page.goto(`/research/reports/${PRO_REPORT_ID}`);
     const block = page.getByTestId("latest-period");

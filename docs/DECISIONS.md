@@ -11420,3 +11420,23 @@ The run gave CVRx USD 21m at a close of USD 0.7478 on 2026-12-01. The issuer's o
 
 ### Consequences
 - At most two SEC reads per such company, where the segment has a code table. No migration.
+
+---
+
+## ADR-131: Price Chart Periods on the Report Page and Two Price Charts in the Investor PDF
+
+**Date:** 2026-12-02 · **Status:** Accepted (V3.21.20) · **Owner request** of 2026-12-02.
+**Trigger:** the owner asked for nicer reports: a price chart on the company report page the reader can switch between all loaded history, the last year, three months and a week, and in the investor PDF a full-history chart and a last-year chart instead of one.
+
+### Decision
+1. `GET /reports/{id}/market-data` returns every trading day's close (up to five years, about 1,260 points) instead of 260 thinned points; only a series over 1,400 points is thinned. A week drawn from 260 points over five years would be one or two closes.
+2. The report page shows a "Share price" section (admin and dev roles, like the market-data route) under the research. Buttons All, 1Y, 3M and 1W pick a window ending on the last close; the default is 1Y when the history reaches back a year, otherwise All. A window the loaded history does not reach back to is disabled, so a button never relabels a shorter span. The header gives the last traded close and the window's change (last over first close); hovering shows a day's date and close.
+3. The page and the PDF button share one market-data request per page load (`loadReportMarketData`).
+4. The investor PDF draws two price charts side by side, all loaded history and the last 12 months, each with its own change and date range. When the loaded history is a year or less it draws one chart, since the two would be the same.
+
+5. A price read refused for the provider's request quota (HTTP 429) is reported as `rate_limited` and a refused key (401/403) as `auth_failed`, instead of the generic `fetch_failed`; a quota refusal is not cached. On 2026-12-02 staging returned `fetch_failed` for PDEX, IRMD and MLSS after a day of discovery runs, which the generic reason could not explain.
+
+### Consequences
+- The response is larger (about 40 KB for five years) and stays cached 12 h per listing. No migration, no flag.
+- Window logic is in `apps/web/src/components/research/pricePeriods.ts`, shared by the page and the PDF; tests in `tests/e2e/v3-21-pdf-export.spec.ts` and `tests/test_report_market_data.py`.
+

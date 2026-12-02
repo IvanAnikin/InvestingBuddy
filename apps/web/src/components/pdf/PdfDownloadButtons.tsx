@@ -8,7 +8,7 @@
  */
 
 import { useState } from "react";
-import { fetchReport, fetchReportMarketData } from "@/lib/api";
+import { fetchReport, loadReportMarketData } from "@/lib/api";
 import type { DiscoveryCandidate, DiscoveryRun, ReportMarketData } from "@/types/api";
 import { readV3Research } from "@/components/research/v3Research";
 import { fileSlug } from "./format";
@@ -99,7 +99,7 @@ export function ReportPdfButton({ reportId }: { reportId: string }) {
         // saying why they are empty.
         let market: ReportMarketData | null = null;
         try {
-          market = await fetchReportMarketData(reportId);
+          market = await loadReportMarketData(reportId);
         } catch {
           market = null;
         }
