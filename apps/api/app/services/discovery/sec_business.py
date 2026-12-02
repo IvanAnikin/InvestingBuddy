@@ -203,6 +203,7 @@ async def sec_business_section(
         data = json.loads(raw)
     except ValueError:
         return None, fetches
+    _remember_sic(cik, data)
     picked = latest_annual_document(data, cik, today=today)
     if picked is None:
         _remember(key, None)
@@ -222,6 +223,50 @@ async def sec_business_section(
                                basis=found[1]) if found else None)
     _remember(key, section)
     return section, fetches
+
+
+# ── ADR-129: the industry code the SEC assigns ──────────────────────────── #
+
+#: A segment named in these words, and the SIC codes the SEC assigns to that industry.
+#: Only industries whose codes are unambiguous; anything else gets no SIC evidence.
+SIC_SEGMENTS: tuple[tuple[re.Pattern[str], frozenset[str]], ...] = (
+    (re.compile(r"\bmedical\s+(?:device|equipment|technolog|instrument)|\bmedtech\b", re.I),
+     frozenset({"3841", "3842", "3843", "3844", "3845", "3851"})),
+    (re.compile(r"\bsemiconductor", re.I), frozenset({"3674"})),
+    (re.compile(r"\bbiotech", re.I), frozenset({"2836"})),
+    (re.compile(r"\bpharmaceutical", re.I), frozenset({"2834"})),
+    (re.compile(r"\b(?:bank|banks|banking)\b", re.I),
+     frozenset({"6021", "6022", "6029", "6035", "6036"})),
+    (re.compile(r"\b(?:oil and gas|oil & gas|oil\s+producer|natural gas producer)", re.I),
+     frozenset({"1311"})),
+)
+
+#: cik -> (code, description) from the submissions record read for the section.
+_SIC: dict[str, tuple[str, str]] = {}
+
+
+def _remember_sic(cik: str, data: Any) -> None:
+    code = str((data or {}).get("sic") or "").strip() if isinstance(data, dict) else ""
+    if code.isdigit():
+        if len(_SIC) >= MAX_CACHE_ENTRIES:
+            _SIC.clear()
+        _SIC[cik] = (code.zfill(4), str(data.get("sicDescription") or "")[:120])
+
+
+def sic_of(cik: str) -> tuple[str, str] | None:
+    """The SIC code read with the newest ``sec_business_section`` call for ``cik``."""
+    return _SIC.get(str(int(cik))) if _CIK.fullmatch(str(cik or "")) else None
+
+
+def sic_match(terms: Any, sic: tuple[str, str] | None) -> str | None:
+    """The requested term whose industry the SEC's code places the registrant in, else None."""
+    if not sic:
+        return None
+    for term in terms:
+        for words, codes in SIC_SEGMENTS:
+            if words.search(str(term)) and sic[0] in codes:
+                return str(term)
+    return None
 
 
 # ── ADR-128: what the registrant says it IS ───────────────────────────────── #
@@ -316,5 +361,7 @@ __all__ = [
     "latest_annual_document",
     "sec_business_exposures",
     "self_description",
+    "sic_match",
+    "sic_of",
     "sec_business_section",
 ]

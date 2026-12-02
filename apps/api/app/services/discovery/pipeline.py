@@ -316,6 +316,15 @@ def _registry_match(lead: CompanyLead, intent: DiscoveryIntent) -> dict[str, Any
     return None
 
 
+def _sic_classification(lead: CompanyLead) -> dict[str, Any] | None:
+    """ADR-129 — the SEC's industry code for a recalled lead, as a classification."""
+    sic = (lead.web or {}).get("sec_sic") if lead.discovery_mode == "model_recall" else None
+    if not sic:
+        return None
+    return {"theme": sic["term"], "industry": f"SIC {sic['code']} {sic['description']}".strip(),
+            "source": "the SEC's industry code (SIC)", "tier": "T2_regulator_or_gov"}
+
+
 _PRIMARY_DOCUMENT_TIERS = ("T1_primary_filing", "T1_primary_company_source",
                            "T2_regulator_or_gov")
 
@@ -497,7 +506,8 @@ async def evaluate(
         cons.verify_industry(
             intent.industry,
             screening.exposures if screening else [],
-            registry_match=_registry_match(identity.lead, intent),
+            registry_match=(_registry_match(identity.lead, intent)
+                            or _sic_classification(identity.lead)),
         )
     )
     observation = await _official_cap(identity, cfg=cfg, fetcher=fx_fetcher)
@@ -956,6 +966,7 @@ async def run_dynamic_stage(
                 issuer_filing=any(
                     m.get("method") == METHOD_SEC_BUSINESS
                     for m in (outcome.lead.web or {}).get("mentions") or []),
+                regulator_sic=bool((outcome.lead.web or {}).get("sec_sic")),
             )
             _attach_admission(outcome.lead, recall_decision.to_dict())
         (identities if outcome.verified else stage.rejected).append(outcome)
@@ -1807,6 +1818,17 @@ async def _attach_recall_filings(
         except Exception as exc:  # noqa: BLE001 - one issuer costs that lead only
             o.lead.web = {**web, "issuer_filing": {"read": False,
                                                    "reason": type(exc).__name__[:60]}}
+            return
+        sic = sb.sic_of(cik) if getattr(cfg, "v3_discovery_recall_sic_enabled", False) else None
+        sic_term = sb.sic_match(terms, sic) if found is None else None
+        if sic_term is not None and sic is not None:
+            # ADR-129: the regulator's own industry code, labelled as such.
+            o.lead.web = {**web, "issuer_filing": {
+                "read": section is not None, "url": section.url if section else None,
+                "reason": "no_statement_of_the_theme"},
+                "sec_sic": {"code": sic[0], "description": sic[1], "term": sic_term,
+                            "url": f"https://{sb.SEC_DATA_HOST}/submissions/"
+                                   f"CIK{int(cik):010d}.json"}}
             return
         if section is None or found is None:
             o.lead.web = {**web, "issuer_filing": {

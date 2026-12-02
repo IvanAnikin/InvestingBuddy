@@ -79,6 +79,7 @@ CODE_THEME_EVIDENCE_MISSING = "theme_evidence_missing"
 CODE_RECALL_NOT_CORROBORATED = "recall_not_corroborated"
 #: ADR-128 — what stood in for A1 on a recalled lead.
 BASIS_ISSUER_FILING = "issuer_filing"
+BASIS_REGULATOR_SIC = "regulator_sic"
 #: A search lead on a venue with no official directory, whose listing no official page
 #: confirmed: ``eligible_unverified(identity)`` — shown, never admitted (a page's own text
 #: can never verify the listing of the company it names).
@@ -391,6 +392,7 @@ def decide_recall(
     mentions: Sequence[Mapping[str, Any]] = (),
     surfaced_by: Sequence[str] = (),
     issuer_filing: bool = False,
+    regulator_sic: bool = False,
 ) -> AdmissionDecision:
     """A1–A3 for a model-recalled lead WHILE live web search is available.
 
@@ -407,6 +409,11 @@ def decide_recall(
     document the platform fetched stands in for A1 and A3, so the lead does not exist only
     because a model named it. It is ``labelled`` by its origin, never ``admitted``: no
     search surfaced it, and the filing is the issuer's word, not independent corroboration.
+
+    ``regulator_sic`` (ADR-129, owner decision 2026-12-02): the SEC's own industry code
+    for the registrant is one the requested segment maps to. Coarser than the filing's
+    words, so it stands in for A1 and A3 only when no statement was found, and the
+    classification it gives is named as the regulator's code.
     """
     evidence = a3_evidence_ids(mentions)
     summary = theme_evidence_summary(mentions)
@@ -431,6 +438,13 @@ def decide_recall(
         return AdmissionDecision(
             STATE_LABELLED, rules, [], evidence_ids=evidence, source_label=MODE_MODEL_RECALL,
             detail="named by a model; the issuer's own annual report says what it does",
+            theme_evidence=summary)
+    if failed and regulator_sic:
+        rules["A1"] = {"passed": has_provenance, "waived_by": BASIS_REGULATOR_SIC}
+        rules["A3"]["waived_by"] = BASIS_REGULATOR_SIC
+        return AdmissionDecision(
+            STATE_LABELLED, rules, [], evidence_ids=evidence, source_label=MODE_MODEL_RECALL,
+            detail="named by a model; the SEC's industry code places it in the segment",
             theme_evidence=summary)
     if failed:
         return AdmissionDecision(
