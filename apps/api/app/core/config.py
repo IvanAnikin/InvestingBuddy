@@ -1286,6 +1286,9 @@ class Settings(BaseSettings):
     # V3.21.17 (ADR-128): with live web search, a model-named company whose own 10-K / 20-F
     # business section says it does what the thesis asks for may enter the shortlist.
     v3_discovery_recall_filing_enabled: bool = True
+    # V3.21.18 (ADR-129): failing a statement, the SEC's industry code (SIC) of such a
+    # company may place it in a segment with unambiguous codes (medical devices …).
+    v3_discovery_recall_sic_enabled: bool = True
     v3_discovery_max_screened: int = 16
     v3_discovery_screening_concurrency: int = 4
     v3_discovery_max_verifications_per_issuer: int = 5

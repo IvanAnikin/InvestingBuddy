@@ -11385,3 +11385,23 @@ Against EDGAR on 2026-12-01: accepted Artivion, AngioDynamics, iRadimed, Apyx, L
 
 ### Consequences
 - At most twenty registrants, two SEC reads each, cached for the day. No migration.
+
+## ADR-129: The SEC's Industry Code for a Recalled Name
+
+**Date:** 2026-12-02 · **Status:** Accepted (V3.21.18) · **Owner decision** of 2026-12-02.
+**Trigger:** staging run `dd2ab76c`. Electromed (USD 0.20bn, +10.6%) and Milestone Scientific met size and growth, and their 10-K business sections do not use the words "medical device". The SEC files them under SIC 3845 and 3842.
+
+### Decision
+1. When a recalled lead's own business section has no statement of the theme (ADR-128), the SIC code from the same EDGAR submissions record may stand in for A1 and A3, if the requested segment has a code table (`sec_business.SIC_SEGMENTS`). The lead is `labelled`, with `waived_by: "regulator_sic"`.
+2. The industry requirement then passes as a classification: "SIC 3845 Electromedical & Electrotherapeutic Apparatus", tier `T2_regulator_or_gov`, source "the SEC's industry code". It never passes as a statement of what the company does.
+3. Code tables exist only where the codes are unambiguous: medical devices (3841–3845, 3851), semiconductors (3674), biotechnology (2836), pharmaceuticals (2834), banks (6021–6036 national, state and savings) and oil and gas producers (1311). A segment without one gets no SIC evidence. Flag `V3_DISCOVERY_RECALL_SIC_ENABLED`.
+
+### Measured
+Against EDGAR on 2026-12-02 for "medical device": matched Electromed, Milestone, Neuronetics, STAAR, PROCEPT and DexCom; did not match Henry Schein (5047, wholesale), Elevance (6324), Veeva (7372), IQVIA (8731), Pfizer (2834), Thermo Fisher (3829) or Bruker (3826).
+
+### Not changed
+- Search leads and leads with a statement are not classified by the code.
+- No extra request: the code is in the submissions record ADR-128 already reads.
+
+### Consequences
+- SIC 3851 (ophthalmic goods) also covers eyeglass makers; the classification names the code, so a reader sees it. No migration.

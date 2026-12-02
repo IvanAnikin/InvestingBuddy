@@ -2473,7 +2473,9 @@ theme evidence.
 
 ADR-128: when neither holds, the registrant's own 10-K / 20-F business section (`v3_web.issuer_filing`,
 mention method `sec_business_statement`) may stand in for A1 and A3. The lead is then `labelled`
-(`rules.A1.waived_by = "issuer_filing"`), not `admitted`.
+(`rules.A1.waived_by = "issuer_filing"`), not `admitted`. Failing a statement, the SEC industry
+code (`v3_web.sec_sic`, ADR-129) may do the same (`waived_by = "regulator_sic"`); the industry
+requirement then passes as a classification naming the code.
 
 `discovery_mode="search"` exists ONLY for a lead whose provenance names an executed
 `web_search_queries` row and a fetched page; a model naming a company admits nothing.
