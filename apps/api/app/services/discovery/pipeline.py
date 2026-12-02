@@ -325,6 +325,40 @@ def _sic_classification(lead: CompanyLead) -> dict[str, Any] | None:
             "source": "the SEC's industry code (SIC)", "tier": "T2_regulator_or_gov"}
 
 
+async def _registrant_sic(
+    identity: IdentityOutcome, intent: DiscoveryIntent, *, cfg: Any, fetcher: Any,
+) -> dict[str, Any] | None:
+    """ADR-130 — the SEC industry code of a non-search US filer as a classification, when
+    the segment has a code table (``sec_business.SIC_SEGMENTS``). Never raises.
+
+    A search lead is excluded: its theme is A3's to establish from fetched passages."""
+    if cfg is None:
+        from app.core.config import settings as cfg  # noqa: PLW0127
+    if (identity.lead.discovery_mode == "search"
+            or not getattr(cfg, "v3_discovery_recall_sic_enabled", False)):
+        return None
+    from app.services.discovery import sec_business as sb
+    from app.services.discovery.screening import _terms
+
+    terms = list(_terms(intent))
+    if not any(words.search(t) for t in terms for words, _codes in sb.SIC_SEGMENTS):
+        return None  # no request for an SEC read the answer could not use
+    cik = sb.issuer_cik(identity)
+    if cik is None:
+        return None
+    try:
+        if sb.sic_of(cik) is None:
+            await sb.sec_business_section(cik, cfg=cfg, fetcher=fetcher)
+        sic = sb.sic_of(cik)
+    except Exception:  # noqa: BLE001 - no code is no classification
+        return None
+    term = sb.sic_match(terms, sic)
+    if term is None or sic is None:
+        return None
+    return {"theme": term, "industry": f"SIC {sic[0]} {sic[1]}".strip(),
+            "source": "the SEC's industry code (SIC)", "tier": "T2_regulator_or_gov"}
+
+
 _PRIMARY_DOCUMENT_TIERS = ("T1_primary_filing", "T1_primary_company_source",
                            "T2_regulator_or_gov")
 
@@ -510,6 +544,12 @@ async def evaluate(
                             or _sic_classification(identity.lead)),
         )
     )
+    if results[-1].status == cons.UNKNOWN:
+        # ADR-130 — a registry, held or recalled US filer no statement classifies: the SEC's
+        # own industry code, for a segment with a code table.
+        held_sic = await _registrant_sic(identity, intent, cfg=cfg, fetcher=fx_fetcher)
+        if held_sic is not None:
+            results[-1] = cons.verify_industry(intent.industry, [], registry_match=held_sic)
     observation = await _official_cap(identity, cfg=cfg, fetcher=fx_fetcher)
     screened_cap = screening.market_cap if screening else None
     # A lower bound yields to an actual verified figure; an official figure never does.
