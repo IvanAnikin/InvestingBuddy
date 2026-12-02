@@ -792,7 +792,7 @@ No new flag, no migration.
 - `V3_GAP_ANSWERS_ENABLED` (default `true`, ADR-125): an open gap that the run's own findings answer is closed by naming the finding (at most five model calls, checked deterministically).
 - `V3_DISCOVERY_SIZE_PREFILTER_ENABLED` (default `true`, ADR-127): under a hard size ceiling, a lead whose SEC public float proves it too large takes no verification slot.
 - `V3_DISCOVERY_RECALL_FILING_ENABLED` (default `true`, ADR-128): with live search, a model-named company whose own 10-K or 20-F says it does what the thesis asks for may enter the shortlist.
-- `V3_DISCOVERY_RECALL_SIC_ENABLED` (default `true`, ADR-129): failing such a statement, the SEC's industry code may classify that company in a segment with a code table.
+- `V3_DISCOVERY_RECALL_SIC_ENABLED` (default `true`, ADR-129): failing such a statement, the SEC's industry code may classify that company — and (ADR-130) a registry or held US filer still unclassified after screening — in a segment with a code table.
 - `V3_RESEARCH_ENTITY_LINK_ENABLED` (default `true`): links the researched company to the entity master (same rules as the operator backfill, this row only), before the SEC identity step.
 - The growth check now prefers the newest 10-Q year-to-date pair over the annual pair. This needs no flag; `V3_DISCOVERY_SEC_REVENUE_GROWTH_ENABLED` still switches the whole check.
 

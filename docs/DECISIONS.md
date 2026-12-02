@@ -11405,3 +11405,18 @@ Against EDGAR on 2026-12-02 for "medical device": matched Electromed, Milestone,
 
 ### Consequences
 - SIC 3851 (ophthalmic goods) also covers eyeglass makers; the classification names the code, so a reader sees it. No migration.
+
+## ADR-130: The SEC's Industry Code for Held and Registry Companies
+
+**Date:** 2026-12-02 · **Status:** Accepted (V3.21.19) · **Owner decision** of 2026-12-02.
+**Trigger:** staging run `36829dfc`. PROCEPT (SIC 3841) and STAAR (SIC 3851) were shortlisted with industry `unknown`: they came from the platform's own registry, and ADR-129 applied the code to recalled names only.
+
+### Decision
+1. When the industry requirement is still `unknown` after screening, a non-search US filer (registry, held or recalled) is classified by its SEC SIC code if the requested segment has a code table (ADR-129). The result names the code, tier `T2_regulator_or_gov`.
+2. The code comes from the submissions record ADR-128 reads, cached for the day. It is not read for a segment without a code table, for a search lead, or with `V3_DISCOVERY_RECALL_SIC_ENABLED` off.
+
+### Also checked: the CVRx market capitalisation
+The run gave CVRx USD 21m at a close of USD 0.7478 on 2026-12-01. The issuer's own filings bear the fall out: its RSU intrinsic value implies about USD 7.10 at 31 December 2025 and USD 1.75 at 30 September 2026 (10-Q), and directors bought at USD 2.55–2.91 in August 2026 (Form 4). The price source is not changed; that December close was not independently confirmed.
+
+### Consequences
+- At most two SEC reads per such company, where the segment has a code table. No migration.

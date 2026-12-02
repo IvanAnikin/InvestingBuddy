@@ -117,3 +117,52 @@ def test_a_search_lead_is_never_classified_by_the_code() -> None:
                        source="external_search", discovery_mode="search",
                        web={"sec_sic": {"code": "3845", "description": "", "term": "t"}})
     assert dp._sic_classification(lead) is None
+
+
+# ── ADR-130: registry and held companies ─────────────────────────────────── #
+
+
+def _held(mode: str | None, cik: str | None = "1588978") -> IdentityOutcome:
+    lead = CompanyLead(name="PROCEPT BioRobotics", ticker="PRCT", exchange_raw="NASDAQ",
+                       country="US", listing_source_url=None, evidence_url=None, why=None,
+                       source="platform_registry", discovery_mode=mode)
+    return IdentityOutcome(lead=lead, status=IDENTITY_VERIFIED, ticker="PRCT", exchange="US",
+                           name="PROCEPT BioRobotics", directory_listing={"cik": cik} if cik else None)
+
+
+@pytest.fixture
+def sic_reads(monkeypatch: Any) -> list[str]:
+    read: list[str] = []
+
+    async def section(cik: str, **_kw: Any) -> Any:
+        read.append(cik)
+        sb._remember_sic(cik, {"sic": "3841", "sicDescription": "Surgical & Medical Instruments"})
+        return None, 1
+
+    sb._SIC.clear()
+    monkeypatch.setattr(sb, "sec_business_section", section)
+    return read
+
+
+async def test_a_held_company_is_classified_by_its_code(sic_reads: list[str]) -> None:
+    intent = build_intent("US small-cap medical device companies", max_market_cap_usd=2e9)
+    got = await dp._registrant_sic(_held(None), intent, cfg=settings, fetcher=None)
+    assert got is not None and got["industry"].startswith("SIC 3841")
+    assert cons.verify_industry(intent.industry, [], registry_match=got).status == cons.PASS
+    # read once, then from the cache
+    await dp._registrant_sic(_held(None), intent, cfg=settings, fetcher=None)
+    assert sic_reads == ["1588978"]
+
+
+async def test_no_code_read_where_it_could_not_count(sic_reads: list[str]) -> None:
+    medical = build_intent("US small-cap medical device companies", max_market_cap_usd=2e9)
+    software = build_intent("US small-cap cybersecurity software companies")
+    assert await dp._registrant_sic(_held("search"), medical, cfg=settings, fetcher=None) is None
+    assert await dp._registrant_sic(_held(None, cik=None), medical, cfg=settings,
+                                    fetcher=None) is None
+    assert await dp._registrant_sic(_held(None), software, cfg=settings, fetcher=None) is None
+    from types import SimpleNamespace
+
+    off = SimpleNamespace(v3_discovery_recall_sic_enabled=False)
+    assert await dp._registrant_sic(_held(None), medical, cfg=off, fetcher=None) is None
+    assert sic_reads == []
