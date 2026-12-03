@@ -10,6 +10,7 @@ import InvestmentSummary from "@/components/research/report/InvestmentSummary";
 import KeyFinancials from "@/components/research/report/KeyFinancials";
 import OpenQuestions from "@/components/research/report/OpenQuestions";
 import ProfessionalResearchReport from "@/components/research/report/ProfessionalResearchReport";
+import PriceHistoryChart from "@/components/research/report/PriceHistoryChart";
 import RecentDevelopments from "@/components/research/report/RecentDevelopments";
 import RedTeam from "@/components/research/report/RedTeam";
 import ResilienceExposure from "@/components/research/report/ResilienceExposure";
@@ -335,6 +336,7 @@ export default async function ResearchReportPage({
       {!view.structured ? (
         <>
           {professional && <ProfessionalResearchReport report={professional} webDevelopments={webDevelopments} />}
+          {professional && !member && <PriceHistoryChart reportId={id} />}
           <Surface className="p-6">
             <p className="text-sm leading-relaxed text-[color:var(--ib-ink-2)]">
               {professional
@@ -397,6 +399,9 @@ export default async function ResearchReportPage({
               councilLine={councilLine}
             />
           )}
+
+          {/* The share price over a period the reader picks (market data is admin-only). */}
+          {professional && !member && <PriceHistoryChart reportId={id} />}
 
           {/* 2. The numbers. */}
           <KeyFinancials

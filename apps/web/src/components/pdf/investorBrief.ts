@@ -14,6 +14,7 @@ import type {
 import { latestPeriodSentence } from "@/components/research/latestPeriod";
 import { clip, day, growthPct, money, pct, price } from "./format";
 import type { FinancialBar, PricePoint } from "./charts";
+import { changePct, periodAvailable, periodPoints, thin } from "@/components/research/pricePeriods";
 
 export type Kpi = { label: string; value: string; sub: string | null; tone?: "positive" | "negative" | null };
 export type BriefItem = { label: string | null; text: string; meta: string | null };
@@ -27,7 +28,8 @@ export type InvestorBrief = {
   reviewStatus: string | null;
   kpis: Kpi[];
   price: {
-    points: PricePoint[];
+    /** Full loaded history, then the last 12 months when the history is longer (ADR-131). */
+    charts: PriceChartPart[];
     caption: string;
     unavailable: string | null;
   };
@@ -47,6 +49,8 @@ export type InvestorBrief = {
   disclaimer: string;
 };
 
+export type PriceChartPart = { title: string; points: PricePoint[]; change: number | null; range: string };
+
 const rec = (v: unknown): Record<string, unknown> | null =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -56,6 +60,8 @@ const REASON_WORDS: Record<string, string> = {
   no_api_key: "the price provider is not configured",
   unknown_symbol: "the price provider does not know this listing",
   no_prices: "the price provider returned no closes",
+  rate_limited: "the price provider's request quota is used up for now",
+  auth_failed: "the price provider refused the API key",
   fetch_failed: "the source could not be read",
   no_ticker: "the report names no listing",
   no_cik: "no SEC registrant was found for the ticker",
@@ -212,11 +218,25 @@ export function buildInvestorBrief(
   }
 
   // --- Charts ---------------------------------------------------------------------
+  // Two charts when the loaded history is longer than a year: all of it and the last 12
+  // months. Over a year or less the two would be the same chart, so one is drawn.
+  const allPoints = p && p.state === "ok" ? p.points : [];
+  const part = (title: string, pts: PricePoint[]): PriceChartPart => ({
+    title,
+    points: thin(pts),
+    change: changePct(pts),
+    range: pts.length ? `${day(pts[0].d)} – ${day(pts[pts.length - 1].d)}` : "",
+  });
+  const charts: PriceChartPart[] = allPoints.length < 2
+    ? [part("Share price", [])]
+    : periodAvailable(allPoints, "1y")
+      ? [part("Share price — all loaded history", allPoints), part("Share price — last 12 months", periodPoints(allPoints, "1y"))]
+      : [part("Share price — all loaded history (one year or less)", allPoints)];
   const pricePart = {
-    points: p && p.state === "ok" ? p.points : [],
+    charts,
     caption:
       p && p.state === "ok" && p.first_date && p.last_date
-        ? `${p.currency ?? ""} ${p.adjusted ? "close adjusted for splits and dividends" : "close"}, ${day(p.first_date)} – ${day(p.last_date)} · ${p.source ?? "end-of-day prices"}`.trim()
+        ? `${p.currency ?? ""} ${p.adjusted ? "close adjusted for splits and dividends" : "close"} · ${p.source ?? "end-of-day prices"}`.trim()
         : "Share price",
     unavailable: !p ? "Market data could not be loaded" : p.state === "ok" ? null : `No price series: ${reasonWords(p.reason)}`,
   };
