@@ -72,3 +72,11 @@ export function thin(points: PricePoint[], limit = 260): PricePoint[] {
   for (let i = 0; i < limit; i++) picks.add(Math.round((i * (n - 1)) / (limit - 1)));
   return [...picks].sort((a, b) => a - b).map((i) => points[i]);
 }
+
+/** "close adjusted for splits and dividends" / "for splits" / "close", from the API's flags. */
+export function closeWords(p: { adjusted?: boolean; adjustment?: string | null }): string {
+  const a = p.adjustment ?? (p.adjusted ? "splits_and_dividends" : "none");
+  if (a === "splits_and_dividends") return "close adjusted for splits and dividends";
+  if (a === "splits") return "close adjusted for splits";
+  return "close";
+}

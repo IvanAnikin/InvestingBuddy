@@ -15,6 +15,7 @@ import { compact, day, niceTicks, labelIndexes, price as priceText, pct } from "
 import {
   PERIODS,
   changePct,
+  closeWords,
   defaultPeriod,
   periodAvailable,
   periodPoints,
@@ -211,7 +212,7 @@ export default function PriceHistoryChart({ reportId }: { reportId: string }) {
           <Chart key={chosen} points={shown} period={chosen} currency={currency} />
         </div>
         <p className="mt-2 text-xs leading-relaxed text-[color:var(--ib-ink-3)]">
-          {currency ?? ""} {price.adjusted ? "close adjusted for splits and dividends" : "close"} ·{" "}
+          {currency ?? ""} {closeWords(price)} ·{" "}
           {price.source ?? "end-of-day prices"} · history loaded {day(all[0].d)} – {day(all[all.length - 1].d)}.
           Past prices only; nothing here is a forecast.
         </p>

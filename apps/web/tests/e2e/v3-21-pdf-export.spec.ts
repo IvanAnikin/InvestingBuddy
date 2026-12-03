@@ -137,6 +137,20 @@ test.describe("PDF export", () => {
     await expect(page.getByTestId("price-period-3m")).toBeEnabled();
   });
 
+  test("a Massive series is labelled as adjusted for splits only", async ({ page }) => {
+    const massive = {
+      ...MARKET_DATA,
+      price: { ...MARKET_DATA.price, source: "Massive end-of-day aggregates", adjusted: true, adjustment: "splits" },
+    };
+    await page.route(`**/api/admin/proxy/api/v1/reports/${PRO_REPORT_ID}/market-data`, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(massive) }),
+    );
+    await page.goto(`/research/reports/${PRO_REPORT_ID}`);
+    const chart = page.getByTestId("price-history");
+    await expect(chart).toContainText("USD close adjusted for splits · Massive end-of-day aggregates");
+    await expect(chart).not.toContainText("dividends");
+  });
+
   test("a missing price series says why", async ({ page }) => {
     const none = { ...MARKET_DATA, price: { ...MARKET_DATA.price, state: "unavailable", reason: "fetch_failed", points: [] } };
     await page.route(`**/api/admin/proxy/api/v1/reports/${PRO_REPORT_ID}/market-data`, (route) =>

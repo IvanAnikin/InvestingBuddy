@@ -8,7 +8,9 @@ Two read-only blocks, fetched concurrently and cached in-process for 12 hours pe
   the report page and the PDF draw a week or three months as well as the whole span
   (ADR-131); only a longer series than ``MAX_PRICE_POINTS`` is thinned. The API key
   is a query parameter the provider adds itself; the URL returned here is built
-  without it and stripped of any credential.
+  without it and stripped of any credential. With ``MASSIVE_API_KEY`` set, a US
+  listing's chart uses Massive's split-adjusted daily closes instead when they reach
+  further back (two years on the free plan; ADR-132).
 * ``financials`` — the issuer's own SEC XBRL 10-K facts (US filers only): revenue,
   net income and operating income per fiscal year, as filed, in USD units.
 
@@ -27,6 +29,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from app.integrations.financial_data_provider import ProviderStatus
+from app.integrations.providers import massive_price_provider as massive
 from app.integrations.providers.eodhd_price_only_provider import EodhdPriceOnlyProvider
 from app.integrations.providers.eodhd_provider import (
     EodhdAuthError,
@@ -38,6 +41,7 @@ from app.integrations.providers.sec_edgar_fundamentals import (
     SecExchangeNotSupportedError,
 )
 from app.schemas.report_market_data import (
+    MASSIVE_SOURCE,
     FinancialRow,
     FinancialsBlock,
     MarketDataSubject,
@@ -50,6 +54,7 @@ from app.services.discovery.directories import (
     annual_usd_facts_by_end,
 )
 from app.services.exchange_registry import (
+    is_us_exchange,
     normalize_exchange,
     price_quote_currency_for_exchange,
 )
@@ -117,7 +122,7 @@ def _price_unavailable(reason: str, currency: str | None) -> PriceBlock:
     return PriceBlock(state="unavailable", reason=reason, currency=currency)  # type: ignore[arg-type]
 
 
-async def _price_block(ticker: str, exchange: str | None, today: date) -> PriceBlock:
+async def _eodhd_price_block(ticker: str, exchange: str | None, today: date) -> PriceBlock:
     currency = price_quote_currency_for_exchange(exchange)
     provider = EodhdPriceOnlyProvider()
     if provider.get_provider_status() != ProviderStatus.ok:
@@ -177,7 +182,56 @@ async def _price_block(ticker: str, exchange: str | None, today: date) -> PriceB
         last_close=raw_by_date.get(series[-1][0], last),
         change_pct=round((last / first - 1) * 100, 2),
         adjusted=adjusted,
+        adjustment="splits_and_dividends" if adjusted else "none",
     )
+
+
+async def _massive_price_block(ticker: str, today: date) -> PriceBlock | None:
+    """Massive's split-adjusted daily closes (ADR-132), or None when unreadable."""
+    try:
+        got = await asyncio.wait_for(
+            massive.daily_closes(ticker, massive.history_start(today), today),
+            timeout=PRICE_TIMEOUT_SECONDS,
+        )
+    except Exception as exc:  # noqa: BLE001 - Massive only lengthens the chart
+        logger.info("report_market_data massive ticker=%s unavailable=%s",
+                    ticker.strip().upper(), type(exc).__name__)
+        return None
+    series = downsample(got.closes)
+    first, last = series[0][1], series[-1][1]
+    return PriceBlock(
+        state="ok",
+        currency="USD",
+        source=MASSIVE_SOURCE,
+        source_url=strip_url_secrets(got.source_url),
+        source_tier="T5_api_aggregator",
+        points=[PricePointOut(d=d, c=c) for d, c in series],
+        first_date=series[0][0],
+        last_date=series[-1][0],
+        # Split adjustment only rescales the past: the last close is the traded one.
+        last_close=last,
+        change_pct=round((last / first - 1) * 100, 2),
+        adjusted=True,
+        adjustment="splits",
+    )
+
+
+async def _price_block(ticker: str, exchange: str | None, today: date) -> PriceBlock:
+    """EODHD's closes, or Massive's when they reach further back (ADR-132).
+
+    Massive is read only for a US listing with ``MASSIVE_API_KEY`` set. Its series is
+    used whole — never spliced onto EODHD's, whose closes are also dividend-adjusted —
+    when it starts earlier than EODHD's, or when EODHD gave nothing.
+    """
+    if not (massive.configured() and is_us_exchange(exchange)):
+        return await _eodhd_price_block(ticker, exchange, today)
+    eod, longer = await asyncio.gather(
+        _eodhd_price_block(ticker, exchange, today), _massive_price_block(ticker, today))
+    if longer is None:
+        return eod
+    if eod.state != "ok" or (longer.first_date or "") < (eod.first_date or ""):
+        return longer
+    return eod
 
 
 def _concept_url(cik: str, concept: str) -> str:

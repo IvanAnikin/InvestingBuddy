@@ -11440,3 +11440,21 @@ The run gave CVRx USD 21m at a close of USD 0.7478 on 2026-12-01. The issuer's o
 - The response is larger (about 40 KB for five years) and stays cached 12 h per listing. No migration, no flag.
 - Window logic is in `apps/web/src/components/research/pricePeriods.ts`, shared by the page and the PDF; tests in `tests/e2e/v3-21-pdf-export.spec.ts` and `tests/test_report_market_data.py`.
 
+---
+
+## ADR-132: Massive for a Longer Price History
+
+**Date:** 2026-12-03 · **Status:** Accepted (V3.21.21) · **Owner decision** of 2026-12-03 ("napoj Massive").
+**Trigger:** after ADR-131 the staging chart had 251 closes (one year): the free EODHD plan gives one year. Checked on 2026-12-03: FMP's free plan limits price history to AAPL, TSLA, AMZN "and 84 more"; Stooq answers automated requests with a browser check; Massive's free "Stocks Basic" plan covers all US tickers with two years of daily bars (5 requests a minute, individual use).
+
+### Decision
+1. With `MASSIVE_API_KEY` set, the market-data price block for a US listing also reads Massive's daily aggregates (`/v2/aggs/ticker/{T}/range/1/day/{from}/{to}?adjusted=true`) for `MASSIVE_HISTORY_YEARS` (default 2) back.
+2. Massive's series is used whole when it starts earlier than EODHD's, or when EODHD gave nothing (quota, key, unknown symbol). It is never spliced onto EODHD's, whose closes are also dividend-adjusted.
+3. Massive's closes are split-adjusted only; the block says `adjustment: "splits"` and the page and PDF say "close adjusted for splits". EODHD's say `"splits_and_dividends"`.
+4. The key is sent only in the `Authorization: Bearer` header; `source_url` is key-free. A Massive failure is logged by exception class only and leaves EODHD's series.
+
+### Consequences
+- Without the key nothing changes. With it, the report page offers 1Y as well as All, and the investor PDF draws both charts.
+- One Massive request per listing per 12 h (the market-data cache), well inside 5 a minute. No migration, no flag.
+- The free plan is for individual use; a public release needs a business licence.
+

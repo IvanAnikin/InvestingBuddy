@@ -29,6 +29,11 @@ MARKET_DATA_DISCLAIMER = (
 )
 
 
+MASSIVE_SOURCE = "Massive end-of-day aggregates"
+#: What the chart's closes are adjusted for (ADR-132).
+PriceAdjustment = Literal["splits_and_dividends", "splits", "none"]
+
+
 class MarketDataSubject(BaseModel):
     name: str | None = None
     ticker: str | None = None
@@ -56,6 +61,8 @@ class PriceBlock(BaseModel):
     #: True when the series (and change_pct) is split- and dividend-adjusted closes;
     #: last_close is always the traded close of the last day.
     adjusted: bool = False
+    #: "splits_and_dividends" (EODHD adjusted close), "splits" (Massive), "none".
+    adjustment: PriceAdjustment = "none"
 
 
 class FinancialRow(BaseModel):
