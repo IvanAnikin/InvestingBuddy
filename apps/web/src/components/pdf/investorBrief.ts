@@ -14,7 +14,7 @@ import type {
 import { latestPeriodSentence } from "@/components/research/latestPeriod";
 import { clip, day, growthPct, money, pct, price } from "./format";
 import type { FinancialBar, PricePoint } from "./charts";
-import { changePct, periodAvailable, periodPoints, thin } from "@/components/research/pricePeriods";
+import { changePct, closeWords, periodAvailable, periodPoints, thin } from "@/components/research/pricePeriods";
 
 export type Kpi = { label: string; value: string; sub: string | null; tone?: "positive" | "negative" | null };
 export type BriefItem = { label: string | null; text: string; meta: string | null };
@@ -236,7 +236,7 @@ export function buildInvestorBrief(
     charts,
     caption:
       p && p.state === "ok" && p.first_date && p.last_date
-        ? `${p.currency ?? ""} ${p.adjusted ? "close adjusted for splits and dividends" : "close"} · ${p.source ?? "end-of-day prices"}`.trim()
+        ? `${p.currency ?? ""} ${closeWords(p)} · ${p.source ?? "end-of-day prices"}`.trim()
         : "Share price",
     unavailable: !p ? "Market data could not be loaded" : p.state === "ok" ? null : `No price series: ${reasonWords(p.reason)}`,
   };

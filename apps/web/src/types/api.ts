@@ -2085,6 +2085,8 @@ export interface ReportMarketDataPrice {
   change_pct?: number | null;
   /** True when the series is split- and dividend-adjusted; last_close is the traded close. */
   adjusted?: boolean;
+  /** ADR-132: what the closes are adjusted for; Massive's are split-adjusted only. */
+  adjustment?: "splits_and_dividends" | "splits" | "none" | string;
 }
 
 export interface ReportMarketDataFinancialRow {

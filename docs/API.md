@@ -1423,7 +1423,11 @@ Response `200 OK`:
   stock split as a crash (POWL, March 2026). `last_close` is always the traded close. Closes ≤ 0 are dropped,
   points are sorted by date and kept daily: every trading day, about 1,260 for five years, so
   the report page can draw a week or three months (ADR-131); only a series longer than
-  1,400 points is evenly thinned (first and last kept exactly). `change_pct` = last vs first close of the returned window, 2 dp. `currency`
+  1,400 points is evenly thinned (first and last kept exactly).
+  With `MASSIVE_API_KEY` set, a US listing's series comes from Massive's daily aggregates
+  instead when it starts earlier than EODHD's or EODHD returned nothing (ADR-132); then
+  `source` is `"Massive end-of-day aggregates"` and `adjustment` is `"splits"`.
+  `adjustment` is `"splits_and_dividends"` (EODHD adjusted close), `"splits"` or `"none"`. `change_pct` = last vs first close of the returned window, 2 dp. `currency`
   is the venue's quote currency. `source_url` is built without the key and stripped of
   any credential parameter — the EODHD key never appears in the response or the logs.
   `reason` when unavailable: `no_api_key` (no `EODHD_API_KEY`; no call is made),

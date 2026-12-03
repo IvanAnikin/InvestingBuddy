@@ -51,6 +51,7 @@ def _price_rows(n: int, start: date = date(2024, 1, 1), first: float = 20.0, ste
 @pytest.fixture(autouse=True)
 def _env(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("EODHD_API_KEY", KEY)
+    monkeypatch.delenv("MASSIVE_API_KEY", raising=False)  # EODHD only here (ADR-132)
     svc.reset_cache()
     yield
     svc.reset_cache()
