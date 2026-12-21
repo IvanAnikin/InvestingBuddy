@@ -1354,10 +1354,16 @@ def validate_sentence(
     sentence: str,
     findings_by_label: Mapping[str, Mapping[str, Any]],
     subject: Mapping[str, Any] | None = None,
+    *,
+    figure_check: Any = None,
 ) -> tuple[bool, str | None]:
     """Keep ``sentence`` only if it cites real findings, states no figure, uses no
     prohibited language and states no material event its sources cannot carry. Meaning
-    is NOT checked — see ``EDITOR_NOTE``."""
+    is NOT checked — see ``EDITOR_NOTE``.
+
+    V3.23 (ADR-133): with ``figure_check(body, cited_text) -> bool`` a sentence MAY state
+    figures, each of which the check must find in its cited findings (the investor brief's
+    paragraphs); without it, the editor rule stands: no figure at all."""
     from app.services import commercial_claims, material_events, safety_terms
     from app.services.knowledge_state import asserts_issuer_non_disclosure
     from app.services.playbooks import applicability
@@ -1372,11 +1378,14 @@ def validate_sentence(
     if len(re.findall(r"[A-Za-z]{2,}", body)) < MIN_SENTENCE_WORDS:
         return False, "too_short"
     plain = _PERIOD_WORDS_RE.sub(" ", body)
-    if _DIGIT_RE.search(plain) or _NUMBER_WORDS_RE.search(plain):
+    cited_text = " ".join(str(findings_by_label[label]["statement"]) for label in labels)
+    if figure_check is not None:
+        if _DIGIT_RE.search(plain) and not figure_check(body, cited_text):
+            return False, "figure_not_in_cited_findings"
+    elif _DIGIT_RE.search(plain) or _NUMBER_WORDS_RE.search(plain):
         return False, "states_a_figure"
     if safety_terms.scan_value(body, path="editor") or _EDITOR_FORBIDDEN_RE.search(body):
         return False, "prohibited_language"
-    cited_text = " ".join(str(findings_by_label[label]["statement"]) for label in labels)
     if _MAGNITUDE_RE.search(body) and not _MAGNITUDE_RE.search(cited_text):
         return False, "size_in_words"
     if _ONGOING_RE.search(body) and _ENDED_RE.search(cited_text):

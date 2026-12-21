@@ -1547,6 +1547,17 @@ async def _run(
             industry_context=await _industry_context_section(
                 session, company, cfg=cfg, layers_block=electricity_layers),
         )
+        if report is not None:
+            # V3.23 (ADR-133): profile, competitors, relative valuation and the brief's
+            # paragraphs. After the final safety scan, screened on its own; only when a
+            # V3.23 flag is on, so every other report is byte-identical.
+            from app.services.pipeline import investor_brief as brief
+
+            built = await brief.build_investor_brief(
+                report, subject=brief.subject_of(report), cfg=cfg,
+                client=model_routing.client_for(SLOT_CHAIR))
+            if built is not None:
+                report["investor_brief"] = brief.screen_block(built)
         outcome.professional_research = report
         await _mark_researched(session, company, cfg=cfg, change_events=change_events)
         # V3.20 slice 9.1 — the comparable-set record, read from this report's blocks.

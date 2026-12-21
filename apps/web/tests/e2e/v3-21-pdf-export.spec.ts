@@ -116,6 +116,7 @@ test.describe("PDF export", () => {
     await page.getByTestId("price-period-1w").click();
     await expect(page.getByTestId("price-chart-svg")).toHaveAttribute("data-points", "8");
     // Hovering shows a date and close.
+    await page.getByTestId("price-chart-svg").scrollIntoViewIfNeeded();
     const box = await page.getByTestId("price-chart-svg").boundingBox();
     await page.mouse.move((box?.x ?? 0) + (box?.width ?? 0) - 20, (box?.y ?? 0) + 40);
     await expect(page.getByTestId("price-chart-tooltip")).toContainText("USD");

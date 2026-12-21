@@ -11458,3 +11458,57 @@ The run gave CVRx USD 21m at a close of USD 0.7478 on 2026-12-01. The issuer's o
 - One Massive request per listing per 12 h (the market-data cache), well inside 5 a minute. No migration, no flag.
 - The free plan is for individual use; a public release needs a business licence.
 
+
+---
+
+## ADR-133: An Investor Brief an Analyst Can Use — Competitors, Relative Valuation, Paragraphs
+
+**Date:** 2026-12-21 · **Status:** Accepted (V3.23), owner decisions O1–O7 of [v3.23-investor-brief-spec.md](v3.23-investor-brief-spec.md) taken at their proposed defaults on 2026-12-21 ("naimplementuj").
+**Trigger:** a financial analyst's review of the TCMD and RPD investor-brief PDFs. Catalysts and risks were unconnected bullets; the PDF said nothing of what the company does or who it competes with; it had no relative valuation; finding labels like `[F24, F25]` cluttered every sentence.
+
+### Decision
+1. **One block, `professional_research.investor_brief`.** It holds:
+   - the SEC profile;
+   - the competitor set;
+   - the relative-valuation table;
+   - the selection of catalysts and risks;
+   - platform facts (labels from `F901`);
+   - five paragraphs;
+   - the steps that built it.
+
+   It is built after the report's final safety scan and screened on its own: a paragraph with a hit is dropped, and the report is never withheld for it. No migration.
+2. **Competitors.**
+   - First come the companies named in the "Competition" part of 10-K Item 1. A name must appear verbatim in the passage and be in the SEC's list of US-listed companies.
+   - When fewer than four are found, a model recalls more. A recalled name is kept only when the SEC lists it under that name and files it under the subject's industry group (the first three SIC digits).
+   - This relaxes ADR-089 ("never a name a model suggested") for the competitor list only. Every row shows its origin, and every refusal is stored with its reason.
+3. **Relative valuation** (`valuation/relative.py`, `valuation/peer_market.py`).
+   - **Flows** cover the last twelve months: fiscal year + newest year to date − the same period a year earlier, from one concept. Without a 10-Q after the 10-K, the newest fiscal year is used.
+   - **EBITDA** = EBIT + D&A over the same twelve months. Without D&A there is no EBITDA.
+   - **Market cap** = cover-page shares × latest close, from Massive when keyed, else EODHD. Fresh reads are capped per day.
+   - **Net debt** follows ADR-118/120. A filer that tags no debt concept at all is valued as market cap − cash and flagged `no_debt_tagged`. A filer that tags debt the rules cannot total gets no EV.
+   - **Multiples:** EV/Sales, EV/EBITDA, EV/EBIT, EV/FCF and P/E. A non-positive denominator is `not_meaningful`.
+   - **Medians** need at least three peers. A peer outside 0.1–10× the subject's market cap, a group with over 20× its revenue, or a multiple above 100× is shown but left out of the median.
+4. **Selection.**
+   - Catalysts must be forward-looking. Reported results, compensation schedules and repeats of another catalyst's figures are dropped.
+   - Risks with a figure come first. Generic risk-factor statements come last.
+5. **Paragraphs.** Five of them: company at a glance, competitive position, relative valuation, catalysts, and risks.
+   - Each is one model call. Every sentence goes through `validate_sentence` with a new `figure_check`: a figure may be stated only if it appears, allowing rounding, in a finding or platform fact the sentence cites.
+   - One rewrite is allowed. Fewer than two kept sentences give deterministic text (company, valuation) or none (catalysts, risks).
+   - The editor's own rule is unchanged: the synthesis still states no figure.
+6. **PDF (O1).** It prints no finding labels, metadata lines, raw XBRL URLs or the report id. One footnote links the online report, where every sentence keeps its labels.
+7. **Admin "Rebuild brief"** (`POST /api/v1/admin/reports/{id}/rebuild-brief`). It runs the steps on a stored report in the background, with every V3.23 flag treated as on except model recall. It is logged as agent run `investor_brief_rebuild`, one step per part. 409 while a rebuild younger than 15 minutes runs.
+8. **Flags** (default off until staging acceptance):
+   - `V3_COMPETITOR_SET_ENABLED`
+   - `V3_COMPETITOR_RECALL_ENABLED`
+   - `V3_RELATIVE_VALUATION_ENABLED`
+   - `V3_BRIEF_NARRATIVE_ENABLED`
+   - `V3_RELATIVE_VALUATION_PEER_PRICE_DAILY_CALLS` (60)
+
+### Not changed
+- Relative valuation is descriptive. Rating words are refused in prose, and the ADR-099 enum stays where it was.
+- Non-US subjects and peers get no multiples (spec O6).
+- Peer closes are cached in-process for the day, not in `security_daily_prices`.
+
+### Consequences
+- **Per report:** about 7–12 short model calls, two SEC reads per competitor, and one price read per competitor per day.
+- **EODHD's free plan** (about 20 calls a day) is shared with discovery. Set `MASSIVE_API_KEY` before enabling the flags on staging.

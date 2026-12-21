@@ -1,0 +1,329 @@
+{
+  "version": "2026-12-21.1",
+  "built_at": "2026-12-21T18:00:00Z",
+  "state": "ready",
+  "error": null,
+  "flags": {
+    "competitors": true,
+    "relative_valuation": true,
+    "narrative": true
+  },
+  "profile": {
+    "name": "Southern Copper Corp",
+    "ticker": "SCCO",
+    "cik": "0001001838",
+    "exchange": "NYSE",
+    "city": "Phoenix",
+    "state_or_country": "AZ",
+    "country": "United States",
+    "incorporation": "DE",
+    "sic_code": "1000",
+    "sic_title": "Metal Mining",
+    "fiscal_year_end": "1231",
+    "source_url": "https://data.sec.gov/submissions/CIK0001001838.json"
+  },
+  "narratives": {
+    "company": {
+      "text": "Southern Copper mines and smelts copper in Peru and Mexico and sells it to manufacturers worldwide. Copper is 78% of its net sales.",
+      "sentences": [
+        {
+          "text": "Southern Copper mines and smelts copper in Peru and Mexico and sells it to manufacturers worldwide. [F2]",
+          "labels": [
+            "F2"
+          ]
+        },
+        {
+          "text": "Copper is 78% of its net sales. [F2]",
+          "labels": [
+            "F2"
+          ]
+        }
+      ],
+      "author": "brief_writer_model_checked",
+      "refused": []
+    },
+    "competition": {
+      "text": "It competes with Freeport-McMoRan and Teck Resources on cost and scale; its EBIT margin of 48.0% is above the peer median of 30.2%.",
+      "sentences": [
+        {
+          "text": "It competes with Freeport-McMoRan and Teck Resources on cost and scale; its EBIT margin of 48.0% is above the peer median of 30.2%. [F3, F901, F902]",
+          "labels": [
+            "F3",
+            "F901",
+            "F902"
+          ]
+        }
+      ],
+      "author": "brief_writer_model_checked",
+      "refused": []
+    },
+    "valuation": {
+      "text": "Southern Copper trades at 9.1x EV/Sales against a peer median of 3.2x, with higher margins than the median.",
+      "sentences": [
+        {
+          "text": "Southern Copper trades at 9.1x EV/Sales against a peer median of 3.2x, with higher margins than the median. [F3]",
+          "labels": [
+            "F3"
+          ]
+        }
+      ],
+      "author": "brief_writer_model_checked",
+      "refused": []
+    },
+    "catalysts": {
+      "text": "The company plans to raise copper output as new mines open in Peru.",
+      "sentences": [
+        {
+          "text": "The company plans to raise copper output as new mines open in Peru. [F1]",
+          "labels": [
+            "F1"
+          ]
+        }
+      ],
+      "author": "brief_writer_model_checked",
+      "refused": []
+    },
+    "risks": {
+      "text": "Copper prices drive most of the revenue, so a fall in the copper price would cut earnings; permits in Peru have been delayed by protests.",
+      "sentences": [
+        {
+          "text": "Copper prices drive most of the revenue, so a fall in the copper price would cut earnings; permits in Peru have been delayed by protests. [F4, F5]",
+          "labels": [
+            "F4",
+            "F5"
+          ]
+        }
+      ],
+      "author": "brief_writer_model_checked",
+      "refused": []
+    }
+  },
+  "competitors": {
+    "rows": [
+      {
+        "name": "Freeport-McMoRan Inc",
+        "ticker": "FCX",
+        "cik": "0000831259",
+        "origin": "issuer_named",
+        "evidence": "We compete with Freeport-McMoRan …",
+        "sic_code": "1000",
+        "in_valuation": true,
+        "sec_name": "FREEPORT-MCMORAN INC"
+      },
+      {
+        "name": "Teck Resources Ltd",
+        "ticker": "TECK",
+        "cik": "0000886986",
+        "origin": "model_recall_verified",
+        "evidence": "SIC 1000 Metal Mining",
+        "sic_code": "1000",
+        "in_valuation": false,
+        "valuation_note": "SEC figures unreadable (files 40-F in IFRS)"
+      },
+      {
+        "name": "Hudbay Minerals Inc",
+        "ticker": "HBM",
+        "cik": "0001322422",
+        "origin": "model_recall_verified",
+        "evidence": "SIC 1000 Metal Mining",
+        "sic_code": "1000",
+        "in_valuation": true
+      },
+      {
+        "name": "Taseko Mines Ltd",
+        "ticker": "TGB",
+        "cik": "0000878518",
+        "origin": "same_sic",
+        "evidence": "SIC 1000 Metal Mining",
+        "sic_code": "1000",
+        "in_valuation": true
+      }
+    ],
+    "excluded": [
+      {
+        "name": "Codelco",
+        "reason": "not listed in the US"
+      }
+    ],
+    "passage_source_url": "https://www.sec.gov/Archives/edgar/data/1001838/scco-10k.htm"
+  },
+  "relative_valuation": {
+    "valuation_date": "2026-12-18",
+    "currency": "USD",
+    "subject": {
+      "name": "Southern Copper Corp",
+      "ticker": "SCCO",
+      "cik": "0001001838",
+      "role": "subject",
+      "price": 120.5,
+      "price_date": "2026-12-18",
+      "shares": 795000000,
+      "shares_as_of": "2026-10-31",
+      "market_cap": 95800000000.0,
+      "net_debt": 3100000000.0,
+      "net_debt_basis": "tagged",
+      "ev": 98900000000.0,
+      "revenue_ttm": 10900000000.0,
+      "ebitda_ttm": 6100000000.0,
+      "ebit_ttm": 5200000000.0,
+      "fcf_ttm": 2600000000.0,
+      "net_income_ttm": 3500000000.0,
+      "period_end": "2026-09-30",
+      "revenue_growth_pct": 8.4,
+      "ebitda_margin_pct": 56.0,
+      "ebit_margin_pct": 48.0,
+      "ev_sales": 9.07,
+      "ev_ebitda": 16.2,
+      "ev_ebit": 19.0,
+      "ev_fcf": 38.0,
+      "pe": 27.4,
+      "not_meaningful": [],
+      "flags": [],
+      "sources": [
+        "https://data.sec.gov/api/xbrl/companyfacts/CIK0001001838.json"
+      ]
+    },
+    "peers": [
+      {
+        "name": "Freeport-McMoRan Inc",
+        "ticker": "FCX",
+        "role": "peer",
+        "market_cap": 60000000000.0,
+        "net_debt": 9000000000.0,
+        "net_debt_basis": "tagged",
+        "ev": 69000000000.0,
+        "revenue_ttm": 25000000000.0,
+        "ebitda_ttm": 9500000000.0,
+        "ebit_ttm": 7500000000.0,
+        "fcf_ttm": 2000000000.0,
+        "net_income_ttm": 2100000000.0,
+        "period_end": "2026-09-30",
+        "revenue_growth_pct": 4.1,
+        "ebitda_margin_pct": 38.0,
+        "ebit_margin_pct": 30.0,
+        "ev_sales": 2.76,
+        "ev_ebitda": 7.3,
+        "ev_ebit": 9.2,
+        "ev_fcf": 34.5,
+        "pe": 28.6,
+        "not_meaningful": [],
+        "flags": [],
+        "sources": []
+      },
+      {
+        "name": "Hudbay Minerals Inc",
+        "ticker": "HBM",
+        "role": "peer",
+        "market_cap": 3500000000.0,
+        "net_debt": 900000000.0,
+        "net_debt_basis": "tagged",
+        "ev": 4400000000.0,
+        "revenue_ttm": 2100000000.0,
+        "ebitda_ttm": 900000000.0,
+        "ebit_ttm": 500000000.0,
+        "fcf_ttm": 300000000.0,
+        "net_income_ttm": 200000000.0,
+        "period_end": "2026-09-30",
+        "revenue_growth_pct": 12.5,
+        "ebitda_margin_pct": 42.0,
+        "ebit_margin_pct": 23.8,
+        "ev_sales": 2.1,
+        "ev_ebitda": 4.9,
+        "ev_ebit": 8.8,
+        "ev_fcf": 14.7,
+        "pe": 17.5,
+        "not_meaningful": [],
+        "flags": [
+          "size_outlier"
+        ],
+        "sources": []
+      },
+      {
+        "name": "Taseko Mines Ltd",
+        "ticker": "TGB",
+        "role": "peer",
+        "market_cap": 900000000.0,
+        "net_debt": null,
+        "net_debt_basis": "no_debt_tagged",
+        "ev": 800000000.0,
+        "revenue_ttm": 600000000.0,
+        "ebitda_ttm": 200000000.0,
+        "ebit_ttm": 100000000.0,
+        "fcf_ttm": -50000000.0,
+        "net_income_ttm": 30000000.0,
+        "period_end": "2026-09-30",
+        "revenue_growth_pct": 20.1,
+        "ebitda_margin_pct": 33.0,
+        "ebit_margin_pct": 16.7,
+        "ev_sales": 1.33,
+        "ev_ebitda": 4.0,
+        "ev_ebit": 8.0,
+        "ev_fcf": null,
+        "pe": 30.0,
+        "not_meaningful": [
+          "ev_fcf"
+        ],
+        "flags": [
+          "stale_price"
+        ],
+        "sources": []
+      }
+    ],
+    "medians": {
+      "ev_sales": 2.1,
+      "ev_ebitda": 4.9,
+      "ev_ebit": 8.8,
+      "ev_fcf": 24.6,
+      "pe": 28.6,
+      "revenue_growth_pct": 12.5,
+      "ebitda_margin_pct": 38.0,
+      "ebit_margin_pct": 23.8
+    },
+    "medians_n": {
+      "ev_sales": 3,
+      "ev_ebitda": 3,
+      "ev_ebit": 3,
+      "ev_fcf": 2,
+      "pe": 3,
+      "revenue_growth_pct": 3,
+      "ebitda_margin_pct": 3,
+      "ebit_margin_pct": 3
+    },
+    "vs_median_pct": {
+      "ev_sales": 331.9,
+      "ev_ebitda": 230.6,
+      "ev_ebit": 115.9,
+      "ev_fcf": null,
+      "pe": -4.2,
+      "revenue_growth_pct": null,
+      "ebitda_margin_pct": null,
+      "ebit_margin_pct": null
+    },
+    "min_peers": 3,
+    "note": "Multiples over the last twelve months from SEC filings; prices end of day."
+  },
+  "selection": {
+    "catalysts": [
+      "F1"
+    ],
+    "risks": [
+      "F4",
+      "F5"
+    ],
+    "dropped": []
+  },
+  "facts": [
+    {
+      "label": "F901",
+      "text": "Southern Copper Corp EBIT margin, last twelve months: 48.0% (SEC companyfacts).",
+      "source_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001001838.json",
+      "kind": "valuation_subject"
+    },
+    {
+      "label": "F902",
+      "text": "Peer median EBIT margin over 3 peers: 30.2%.",
+      "source_url": null,
+      "kind": "valuation_medians"
+    }
+  ]
+}

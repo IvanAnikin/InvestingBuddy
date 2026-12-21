@@ -104,7 +104,7 @@ export function ReportPdfButton({ reportId }: { reportId: string }) {
           market = null;
         }
         registerFonts(window.location.origin);
-        const brief = buildInvestorBrief(report, research, market);
+        const brief = buildInvestorBrief(report, research, market, window.location.origin);
         const generatedAt = new Date().toISOString();
         const blob = await pdf(<InvestorBriefPdf brief={brief} generatedAt={generatedAt} />).toBlob();
         await saveBlob(blob, `${fileSlug(brief.ticker ?? brief.name)}-investor-brief-${generatedAt.slice(0, 10)}.pdf`);

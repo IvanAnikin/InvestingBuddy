@@ -51,6 +51,7 @@ import {
   type TradePressMentionsBlock,
 } from "./tradePressMentions";
 import { type EnterpriseValueBlock, readEnterpriseValueBlock } from "./enterpriseValue";
+import { type InvestorBriefBlock, readInvestorBriefBlock } from "./investorBriefBlock";
 import { type LayerPeersBlock, readLayerPeersBlock } from "./layerPeers";
 import { type PrecedentTransactionsBlock, readPrecedentTransactionsBlock } from "./precedentTransactions";
 import { type MarketImpliedBlock, readMarketImpliedBlock } from "./marketImplied";
@@ -632,6 +633,9 @@ export type ProfessionalResearch = {
   /** V3.20 slice 10.2: cited non-English passages by evidence id — the original and
       its machine translation. Empty when off, and on older reports. */
   translatedCitations: Record<string, TranslatedCitation>;
+  /** V3.23 (ADR-133): company profile, competitors, relative valuation and the brief's
+      paragraphs. Null when not built, and on older reports. */
+  investorBrief?: InvestorBriefBlock | null;
 };
 
 export type V3Research = {
@@ -1347,6 +1351,7 @@ export function readProfessionalResearch(v3Payload: unknown): ProfessionalResear
     valuation: readValuationRangeBlock(raw.valuation),
     selfCritique: readSelfCritiqueBlock(raw.self_critique),
     translatedCitations: readTranslatedCitations(raw.translated_citations),
+    investorBrief: readInvestorBriefBlock(raw.investor_brief),
   };
 }
 

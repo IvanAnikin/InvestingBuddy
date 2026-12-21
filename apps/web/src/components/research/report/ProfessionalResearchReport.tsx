@@ -23,6 +23,7 @@ import { QualificationEvidenceSection } from "@/components/research/report/Quali
 import { ResearchVerdictSection } from "@/components/research/report/ResearchVerdictSection";
 import { ValuationRangeSection } from "@/components/research/report/ValuationRangeSection";
 import { SelfCritiqueSection } from "@/components/research/report/SelfCritiqueSection";
+import { InvestorBriefSections } from "@/components/research/report/InvestorBriefSections";
 import { sourceTierWord } from "@/components/research/reportSections";
 import type {
   ChangeSection,
@@ -1237,6 +1238,11 @@ export default function ProfessionalResearchReport({
           </ol>
         </nav>
       </Surface>
+
+      <InvestorBriefSections
+        block={report.investorBrief}
+        renderLabels={(labels) => <FindingRefs labels={labels} anchored={anchored} />}
+      />
 
       <ResearchVerdictSection block={report.verdict} />
       <ValuationRangeSection block={report.valuation} />
