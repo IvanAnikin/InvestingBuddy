@@ -195,16 +195,23 @@ export default function InvestorBriefPdf({ brief, generatedAt }: { brief: Invest
           </Card>
         ) : null}
 
-        <Card title="Investment summary">
-          {brief.summary ? <Paragraph text={brief.summary} /> : <Text style={[s.small, { marginTop: 6 }]}>The report holds no synthesis.</Text>}
-        </Card>
+        {brief.summary ? (
+          <Card title="Investment summary">
+            <Paragraph text={brief.summary} />
+          </Card>
+        ) : null}
 
         {/* Price: all loaded history and the last 12 months side by side (ADR-131). */}
+        {!brief.price.charts.some((c) => c.points.length >= 2) ? (
+          <Text style={[s.small, { marginTop: 6 }]}>
+            Share price: {brief.price.unavailable ?? "no price series available"}.
+          </Text>
+        ) : null}
         <View style={{ flexDirection: "row" }}>
-          {brief.price.charts.map((c, i) => {
-            const cw = brief.price.charts.length === 2 ? half : CONTENT_W;
+          {brief.price.charts.filter((c) => c.points.length >= 2).map((c, i, shown) => {
+            const cw = shown.length === 2 ? half : CONTENT_W;
             return (
-              <View key={c.title} style={{ width: cw, marginRight: i === 0 && brief.price.charts.length === 2 ? 10 : 0 }}>
+              <View key={c.title} style={{ width: cw, marginRight: i === 0 && shown.length === 2 ? 10 : 0 }}>
                 <ChartCard
                   title={c.change === null ? c.title : `${c.title} · ${pct(c.change)}`}
                   caption={c.range ? `${c.range} · ${brief.price.caption}` : brief.price.caption}
@@ -224,6 +231,7 @@ export default function InvestorBriefPdf({ brief, generatedAt }: { brief: Invest
 
         {/* Page 2 opens on the filed results when the brief has its own sections. */}
         <View style={{ flexDirection: "row", marginTop: 6 }} wrap={false}>
+          {brief.financials.unavailable || brief.financials.rows.length === 0 ? null : (
           <View style={{ width: half, marginRight: 10 }}>
             <ChartCard title="Filed annual results" caption={brief.financials.caption}>
               <FinancialBars rows={brief.financials.unavailable ? [] : brief.financials.rows} width={half - 20} height={120} />
@@ -236,7 +244,8 @@ export default function InvestorBriefPdf({ brief, generatedAt }: { brief: Invest
               {brief.financials.unavailable ? <Text style={[s.small, { marginTop: 2 }]}>{brief.financials.unavailable}</Text> : null}
             </ChartCard>
           </View>
-          <View style={{ width: half }}>
+          )}
+          <View style={{ width: brief.financials.unavailable || brief.financials.rows.length === 0 ? CONTENT_W : half }}>
             {brief.latestPeriod ? (
               <Card title="Newest quarter">
                 <Paragraph text={brief.latestPeriod} />
