@@ -85,6 +85,9 @@ base.describe("investor brief — pure parts", () => {
     expect(block.relativeValuation?.state).toBe("no_subject_market_cap");
     expect(valuationComputed(block.relativeValuation)).toBe(false);
     expect(valuationComputed(readInvestorBriefBlock(briefBlock)!.relativeValuation)).toBe(true);
+    // The API marks a built table "computed" (staging, 2026-12-21): the table and KPIs must show.
+    const computed = readInvestorBriefBlock({ ...briefBlock, relative_valuation: { ...briefBlock.relative_valuation, state: "computed" } })!;
+    expect(valuationComputed(computed.relativeValuation)).toBe(true);
     const payload = structuredClone(producerPayload) as Record<string, unknown>;
     payload.investor_brief = { ...structuredClone(briefBlock), relative_valuation: rvRaw, narratives: { ...briefBlock.narratives, valuation: null } };
     const sourceSummary = { v3_research: { research_run_id: "r1", professional_research: payload } };
