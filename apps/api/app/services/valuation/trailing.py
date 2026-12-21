@@ -77,10 +77,12 @@ def _year_earlier(rows: Sequence[Mapping[str, Any]], row: Mapping[str, Any]) -> 
     return max(found, key=lambda r: r["filed"]) if found else None
 
 
-def _newest_rows(facts: Mapping[str, Any], key: str) -> list[dict[str, Any]]:
+def _newest_rows(facts: Mapping[str, Any], key: str,
+                 concepts: Sequence[str] | None = None) -> list[dict[str, Any]]:
     """The concept whose newest fact is newest; at one end, the largest (a total is larger
-    than the part of it the filer also tags)."""
-    candidates = [r for r in (_rows(facts, c, _UNITS[key]) for c in _CONCEPTS[key]) if r]
+    than the part of it the filer also tags). ``concepts`` overrides ``FLOWS`` (V3.23)."""
+    unit = _UNITS.get(key, "USD")
+    candidates = [r for r in (_rows(facts, c, unit) for c in (concepts or _CONCEPTS[key])) if r]
     if not candidates:
         return []
     def rank(rows: list[dict[str, Any]]) -> tuple[date, float]:
@@ -89,9 +91,10 @@ def _newest_rows(facts: Mapping[str, Any], key: str) -> list[dict[str, Any]]:
     return max(candidates, key=rank)
 
 
-def trailing_twelve_months(facts: Mapping[str, Any], key: str) -> dict[str, Any] | None:
+def trailing_twelve_months(facts: Mapping[str, Any], key: str,
+                           concepts: Sequence[str] | None = None) -> dict[str, Any] | None:
     """One flow over the trailing twelve months, with its three parts, or ``None``."""
-    rows = _newest_rows(facts, key)
+    rows = _newest_rows(facts, key, concepts)
     years = [r for r in rows if _YEAR[0] <= r["days"] <= _YEAR[1] and r["form"].startswith("10-K")]
     if not years:
         return None

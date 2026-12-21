@@ -14,10 +14,12 @@ Important constraints:
 """
 
 import uuid
+from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.watchlists import require_admin
 from app.db.session import get_db
 from app.schemas.report import (
     ReviewActionRequest,
@@ -221,3 +223,47 @@ async def get_review_events(
 # There is intentionally no POST /admin/reports/{id}/publish endpoint.
 # Public publishing is not implemented in Phase 11.
 # See docs/ROADMAP.md for the planned Phase 12+ publishing workflow.
+
+
+# ---------------------------------------------------------------------------
+# V3.23 (ADR-133) — rebuild the investor brief of a stored report
+# ---------------------------------------------------------------------------
+
+
+@router.post("/admin/reports/{report_id}/rebuild-brief", status_code=202)
+async def rebuild_brief(
+    report_id: uuid.UUID,
+    background: BackgroundTasks,
+    _admin: str = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Re-run the V3.23 steps (profile, competitors, relative valuation, paragraphs) on a
+    stored report, in the background. The investigation is not rerun. The block reads
+    ``state: building`` until it is written. Admin only; costs model calls and SEC and
+    price reads."""
+    import copy
+    from datetime import datetime, timezone
+
+    from sqlalchemy.orm.attributes import flag_modified
+
+    from app.models.report import Report
+    from app.services.pipeline import investor_brief as brief
+
+    report = await db.get(Report, report_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail="report not found")
+    summary = copy.deepcopy(report.source_summary_json or {})
+    pr = brief.professional_of(summary)
+    if pr is None:
+        raise HTTPException(status_code=422,
+                            detail="the report holds no professional research to brief")
+    if brief.is_building(pr.get("investor_brief")):
+        raise HTTPException(status_code=409, detail="a rebuild is already running")
+    previous = pr.get("investor_brief") or {}
+    pr["investor_brief"] = {**previous, "state": "building",
+                            "requested_at": datetime.now(timezone.utc).isoformat()}
+    report.source_summary_json = summary
+    flag_modified(report, "source_summary_json")
+    await db.commit()
+    background.add_task(brief.rebuild_brief_for_report, report_id)
+    return {"state": "queued", "report_id": str(report_id)}

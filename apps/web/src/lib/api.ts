@@ -283,6 +283,18 @@ export async function requestRevision(
   );
 }
 
+// V3.23 (ADR-133): rebuild the report's investor-brief block (company profile,
+// competitors, relative valuation, paragraphs) without rerunning the research. Admin
+// only; the backend answers 202 and builds it in the background.
+export type RebuildBriefResponse = { state: string; report_id: string };
+
+export async function rebuildInvestorBrief(reportId: string): Promise<RebuildBriefResponse> {
+  return apiFetch<RebuildBriefResponse>(
+    `/api/v1/admin/reports/${reportId}/rebuild-brief`,
+    { method: "POST" },
+  );
+}
+
 export async function fetchReviewEvents(
   reportId: string,
 ): Promise<ReviewEventList> {

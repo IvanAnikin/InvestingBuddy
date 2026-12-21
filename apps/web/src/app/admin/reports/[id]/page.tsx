@@ -12,6 +12,7 @@ import type {
   ReviewEvent,
 } from "@/types/api";
 import FinalReportActions from "./FinalReportActions";
+import RebuildBriefButton from "./RebuildBriefButton";
 import ReviewPanel from "./ReviewPanel";
 import GlassCard from "@/components/ui/GlassCard";
 import AddToListButtons from "@/components/watchlists/AddToListButtons";
@@ -515,6 +516,8 @@ export default async function ReportDetailPage({
       </GlassCard>
 
       <FinalReportActions reportId={report.id} />
+
+      <RebuildBriefButton reportId={report.id} />
 
       {/* Review action panel — client component */}
       <ReviewPanel report={report} />

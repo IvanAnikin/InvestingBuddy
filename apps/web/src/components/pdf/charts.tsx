@@ -209,3 +209,67 @@ export function MarketCapBars({
     </Svg>
   );
 }
+
+export type ScatterDot = { name: string; x: number; y: number; subject: boolean };
+
+/** EV/Sales (y) against revenue growth (x): the company and its peers, the company
+    highlighted, the peers' medians as dashed lines. Drawn only with four points or more
+    (spec §4.4); fewer render an honest "too few" panel. */
+export function ValuationScatter({ points, width, height }: { points: ScatterDot[]; width: number; height: number }) {
+  if (points.length < 4) return <Empty width={width} height={height} text="Too few peers with both figures for a chart" />;
+  const padL = 30, padR = 10, padT = 10, padB = 22;
+  const w = width - padL - padR;
+  const h = height - padT - padB;
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const xt = niceTicks(Math.min(0, ...xs), Math.max(...xs), 4);
+  const yt = niceTicks(0, Math.max(...ys), 4);
+  const x = (v: number) => padL + ((v - xt[0]) / (xt[xt.length - 1] - xt[0] || 1)) * w;
+  const y = (v: number) => padT + h - ((v - yt[0]) / (yt[yt.length - 1] - yt[0] || 1)) * h;
+  const peers = points.filter((p) => !p.subject);
+  const median = (a: number[]) => {
+    const s = [...a].sort((p, q) => p - q);
+    const m = Math.floor(s.length / 2);
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  };
+  const mx = peers.length ? median(peers.map((p) => p.x)) : null;
+  const my = peers.length ? median(peers.map((p) => p.y)) : null;
+  return (
+    <Svg width={width} height={height}>
+      {yt.map((t) => (
+        <G key={`y${t}`}>
+          <Line x1={padL} x2={padL + w} y1={y(t)} y2={y(t)} stroke={C.line} strokeWidth={0.5} />
+          <SvgText x={padL - 4} y={y(t) + 2} textAnchor="end" style={AXIS}>
+            {`${t}x`}
+          </SvgText>
+        </G>
+      ))}
+      {xt.map((t) => (
+        <SvgText key={`x${t}`} x={x(t)} y={padT + h + 9} textAnchor="middle" style={AXIS}>
+          {`${t}%`}
+        </SvgText>
+      ))}
+      <SvgText x={padL + w} y={height - 2} textAnchor="end" style={AXIS}>
+        revenue growth, last twelve months →
+      </SvgText>
+      {mx !== null && (
+        <Line x1={x(mx)} x2={x(mx)} y1={padT} y2={padT + h} stroke={C.lineStrong} strokeWidth={0.6} strokeDasharray="2,2" />
+      )}
+      {my !== null && (
+        <Line x1={padL} x2={padL + w} y1={y(my)} y2={y(my)} stroke={C.lineStrong} strokeWidth={0.6} strokeDasharray="2,2" />
+      )}
+      {[...peers, ...points.filter((p) => p.subject)].map((p, i) => (
+        <G key={`${p.name}${i}`}>
+          <Circle cx={x(p.x)} cy={y(p.y)} r={p.subject ? 3.4 : 2.4} fill={p.subject ? C.accent : C.ink3} />
+          <SvgText
+            x={x(p.x) + 4}
+            y={y(p.y) - 3}
+            style={{ ...AXIS, fill: p.subject ? C.accent : C.ink2, fontWeight: p.subject ? 600 : 400 }}
+          >
+            {p.name}
+          </SvgText>
+        </G>
+      ))}
+    </Svg>
+  );
+}

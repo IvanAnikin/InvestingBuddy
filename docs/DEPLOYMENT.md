@@ -2794,6 +2794,11 @@ Never commit directly to `main` once deployment is active.
 | `MEMBER_ALLOWED_EMAILS` | web | empty | Comma-separated verified GitHub primary e-mails with the member role. An address also in `ADMIN_ALLOWED_EMAILS` is an admin. Read on each request: removal takes effect at once (after the app restarts with the new setting). |
 | `V3_SIMULATED_PORTFOLIO_ENABLED` | api | `true` | `/api/v1/me/simulated` and the simulate buttons |
 | `V3_SIMULATED_PRICE_REFRESH_ENABLED` | api | `true` | Daily price refresh for open simulated trades (needs the durable worker and periodic tasks) |
+| `V3_COMPETITOR_SET_ENABLED` | api | `false` | V3.23 (ADR-133): competitors from the 10-K "Competition" passage in the investor brief block |
+| `V3_COMPETITOR_RECALL_ENABLED` | api | `false` | V3.23: model-recalled competitors, kept only when listed with the SEC under the subject's SIC group |
+| `V3_RELATIVE_VALUATION_ENABLED` | api | `false` | V3.23: the relative-valuation table (TTM multiples from SEC + latest close). Set `MASSIVE_API_KEY` first: EODHD's free plan is about 20 calls a day |
+| `V3_BRIEF_NARRATIVE_ENABLED` | api | `false` | V3.23: the five checked paragraphs of the investor brief |
+| `V3_RELATIVE_VALUATION_PEER_PRICE_DAILY_CALLS` | api | `60` | V3.23: fresh peer-close reads per UTC day |
 | `V3_SIMULATED_PRICE_DAILY_CALLS` | api | `12` | Its provider calls a day |
 | `V3_SIMULATED_QUOTE_DAILY_CALLS` | api | `20` | Provider calls a day caused by users (15 per person), per process |
 

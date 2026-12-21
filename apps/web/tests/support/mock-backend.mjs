@@ -2117,6 +2117,21 @@ function mockProfessionalReport(id) {
   return base;
 }
 
+// V3.23 (ADR-133) — a professional report carrying the investor-brief block (company
+// profile, verified competitors, relative valuation, paragraphs), read from
+// tests/fixtures/investor-brief-block.json in the producer's shape (spec §5).
+const BRIEF_REPORT_ID = "00000000-0000-0000-0000-000000023b01";
+const INVESTOR_BRIEF_BLOCK = JSON.parse(
+  readFileSync(new URL("../fixtures/investor-brief-block.json", import.meta.url), "utf8"),
+);
+
+function mockInvestorBriefReport(id) {
+  const base = mockProfessionalReport(id);
+  base.source_summary_json.v3_research.professional_research.investor_brief =
+    structuredClone(INVESTOR_BRIEF_BLOCK);
+  return base;
+}
+
 // Open-web W8b — a professional report carrying EVERY open-web block (producer shapes, read
 // from tests/fixtures/w8b-web-evidence.json): web_evidence in four sections, the
 // evidence-quality web_research block with not-accessible sources and follow-up summary, the
@@ -3864,6 +3879,9 @@ const server = createServer((req, res) => {
     }
     if (rid === PROFESSIONAL_REPORT_ID) {
       return send(res, 200, mockProfessionalReport(rid));
+    }
+    if (rid === BRIEF_REPORT_ID) {
+      return send(res, 200, mockInvestorBriefReport(rid));
     }
     if (rid === PROFESSIONAL_LEGACY_REPORT_ID) {
       return send(res, 200, mockProfessionalLegacyReport(rid));

@@ -1644,6 +1644,16 @@ class Settings(BaseSettings):
     # V3.20 slice 8.2: "Layer peers" block (valuation_context) — the newest research record
     # of every other company in the subject's electricity layer. No external call.
     v3_layer_peers_enabled: bool = True
+    # V3.23 (ADR-133): the investor brief block (professional_research.investor_brief).
+    # Competitors from the 10-K "Competition" passage; model recall verified by the SEC's
+    # directory and industry group; the relative-valuation table; five checked paragraphs.
+    # Off until the staging acceptance; the admin "Rebuild brief" action uses them too.
+    v3_competitor_set_enabled: bool = False
+    v3_competitor_recall_enabled: bool = False
+    v3_relative_valuation_enabled: bool = False
+    v3_brief_narrative_enabled: bool = False
+    # Fresh peer-close reads per UTC day (Massive, else EODHD); a cached close is free.
+    v3_relative_valuation_peer_price_daily_calls: int = 60
     # V3.20 slice 8.3: "Precedent transactions" block (valuation_context) — admin-APPROVED
     # deals in the subject's electricity layer (``precedent_transactions``, migration 056),
     # and, with at least three on an EV basis, a precedent EV/EBIT method for the engine.

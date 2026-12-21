@@ -1263,6 +1263,7 @@ These endpoints are for **internal admin and development use only**. They expose
 | POST | `/api/v1/admin/reports/{report_id}/approve` | ✅ Live | Approve report internally (approved_internal; not public) |
 | POST | `/api/v1/admin/reports/{report_id}/reject` | ✅ Live | Reject report (rejected_internal; requires note) |
 | POST | `/api/v1/admin/reports/{report_id}/needs-revision` | ✅ Live | Request revision (needs_revision; requires note) |
+| POST | `/api/v1/admin/reports/{report_id}/rebuild-brief` | V3.23 | Rebuild the investor brief block of a stored report in the background (admin only; ADR-133) |
 | GET | `/api/v1/admin/reports/{report_id}/review-events` | ✅ Live | Get immutable audit log of all review actions |
 
 **GET /api/v1/reports** — List draft reports
@@ -1494,6 +1495,22 @@ Request:
 ```json
 { "note": "Source quality insufficient — T5 only.", "actor_label": "admin@example.com" }
 ```
+
+**POST /api/v1/admin/reports/{report_id}/rebuild-brief** (V3.23, ADR-133)
+
+Admin only (`require_admin`, reached through the admin proxy). It runs the investor-brief steps on the stored report:
+- the SEC profile;
+- competitors from the 10-K, plus verified model recall when `V3_COMPETITOR_RECALL_ENABLED`;
+- the relative-valuation table;
+- the five checked paragraphs.
+
+The investigation is not rerun. Responses:
+- **202** `{"state": "queued", "report_id": …}`. The block `source_summary_json.v3_research.professional_research.investor_brief` reads `state: "building"` until it is written, then `ready` or `failed`.
+- **404** when the report is unknown.
+- **422** when the report holds no professional research.
+- **409** while a rebuild younger than 15 minutes runs.
+
+Each rebuild is logged as agent run `investor_brief_rebuild` with one step per part. The block's shape is in [v3.23-investor-brief-spec.md](v3.23-investor-brief-spec.md) §5.
 
 **POST /api/v1/admin/reports/{report_id}/needs-revision**
 
