@@ -118,11 +118,15 @@ _RUBRIC = {"recommendation": "WATCHLIST", "meaning": "m",
                      "reason": "no computed valuation range (ADR-099 fails closed)"},
                     {"key": "low_confidence", "reason": "evidence confidence 0.4 below 0.6"}],
            "watchlist_triggers": ["A computed valuation range from cited inputs"]}
-_BLOCKS = {"financial_capacity.earnings_track_record": {"state": "held", "quarters": [
-    {"period": "Q3 FY2026", "report_date": (TODAY + timedelta(days=12)).isoformat(),
-     "revenue_source_url": "https://www.sec.gov/x"},
-    {"period": "Q2 FY2026", "report_date": (TODAY - timedelta(days=80)).isoformat()},
-    {"period": "Q4 FY2026", "report_date": (TODAY + timedelta(days=95)).isoformat()}]}}
+def _blocks_around(today: date) -> dict:
+    return {"financial_capacity.earnings_track_record": {"state": "held", "quarters": [
+        {"period": "Q3 FY2026", "report_date": (today + timedelta(days=12)).isoformat(),
+         "revenue_source_url": "https://www.sec.gov/x"},
+        {"period": "Q2 FY2026", "report_date": (today - timedelta(days=80)).isoformat()},
+        {"period": "Q4 FY2026", "report_date": (today + timedelta(days=95)).isoformat()}]}}
+
+
+_BLOCKS = _blocks_around(TODAY)
 
 
 # ── periodic registry ───────────────────────────────────────────────────────── #
@@ -502,7 +506,11 @@ class TestApi:
         monkeypatch.setattr(api.settings, "v3_durable_jobs_enabled", False)
         async with factory() as s:
             c = await _company(s, "POWL")
-            s.add(_record(c, rubric=_RUBRIC, blocks=_BLOCKS))
+            # The route runs the pass on the real clock, so the upcoming report dates
+            # are placed around today, not the fixed NOW of the unit tests.
+            today = datetime.now(timezone.utc).date()
+            s.add(_record(c, as_of=today - timedelta(days=20), rubric=_RUBRIC,
+                          blocks=_blocks_around(today)))
             await s.commit()
         lists = (await client.get("/api/v1/watchlists", headers=ME)).json()
         assert [w["name"] for w in lists] == ["Shortlist", "Watchlist"]
