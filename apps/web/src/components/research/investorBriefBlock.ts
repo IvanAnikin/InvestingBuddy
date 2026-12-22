@@ -324,9 +324,13 @@ export function readInvestorBriefBlock(raw: unknown): InvestorBriefBlock | null 
   }
 }
 
-/** True when the relative valuation carries a table to show (not e.g. "no_subject_market_cap"). */
+/**
+ * True when the relative valuation carries a table to show (not e.g. "no_subject_market_cap").
+ * The API writes "computed" for a built table (investor_brief.py); null, "ok" and "ready"
+ * are accepted for blocks written before that.
+ */
 export function valuationComputed(rv: RelativeValuation | null | undefined): boolean {
-  return !!rv && (rv.state === null || rv.state === "ok" || rv.state === "ready");
+  return !!rv && (rv.state === null || rv.state === "computed" || rv.state === "ok" || rv.state === "ready");
 }
 
 /** Platform-fact labels (F901 and up): cited by the brief's paragraphs, not findings. */
