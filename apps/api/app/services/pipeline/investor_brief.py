@@ -13,6 +13,9 @@ failure costs its own part of the block, never the report.
   (the first three SIC digits). Every row carries its origin and evidence; refusals are
   recorded with their reason.
 * **Relative valuation** — ``valuation.relative`` over ``valuation.peer_market`` inputs.
+* **Price risk** — historical maximum drawdown, Value at Risk, expected shortfall and
+  volatility from the share's end-of-day closes (``price_risk``, ADR-134), stored as the
+  block's ``price_risk`` and as a platform fact the risks paragraph may cite.
 * **Selection** — catalysts that are forward-looking (reported results, compensation
   schedules and duplicates dropped) and risks with a figure or a company-specific subject
   first.
@@ -39,7 +42,7 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-BLOCK_VERSION = "2026-12-21.1"
+BLOCK_VERSION = "2026-12-30.1"
 MAX_COMPETITORS = 8
 MIN_ISSUER_NAMED = 4
 MAX_ITEM1_CHARS = 250_000
@@ -649,9 +652,41 @@ def select_items(report: Mapping[str, Any]) -> dict[str, Any]:
 
 # ── platform facts and the figure check ───────────────────────────────────── #
 
+def price_risk_statement(risk: Mapping[str, Any] | None) -> str | None:
+    """One platform-fact sentence over the price-risk windows (ADR-134), or ``None``."""
+    if not risk or risk.get("state") != "ok" or not risk.get("windows"):
+        return None
+
+    def p2(v: Any) -> str:
+        return "n/a" if v is None else f"{abs(float(v)):.2f}%"
+
+    parts = []
+    for w in risk["windows"]:
+        mdd = w.get("max_drawdown") or {}
+        if mdd.get("peak_date"):
+            regained = (f"regained on {mdd['recovery_date']}" if mdd.get("recovery_date")
+                        else f"not regained by {w.get('end_date')}")
+            dd = (f"maximum drawdown {p2(mdd.get('pct'))} (peak {mdd['peak_date']}, trough "
+                  f"{mdd.get('trough_date')}, {regained})")
+        else:
+            dd = "no drawdown"
+        worst = w.get("worst_day") or {}
+        parts.append(
+            f"{w.get('label')} ({w.get('start_date')} to {w.get('end_date')}, "
+            f"{w.get('observations')} daily returns): {dd}; current drawdown from the high "
+            f"{p2(w.get('current_drawdown_pct'))}; annualised volatility "
+            f"{p2(w.get('volatility_pct'))}; historical 1-day Value at Risk at 95% "
+            f"{p2(w.get('var_95_1d_pct'))} and at 99% {p2(w.get('var_99_1d_pct'))}; expected "
+            f"shortfall at 95% {p2(w.get('es_95_1d_pct'))}; 10-day Value at Risk at 95% "
+            f"{p2(w.get('var_95_10d_pct'))}; worst day {p2(worst.get('pct'))} fall on "
+            f"{worst.get('date')}")
+    return ("Share-price risk measured from past end-of-day closes (not a forecast) — "
+            + "; ".join(parts) + ".")
+
+
 def platform_facts(
     *, profile: Mapping[str, Any] | None, competitors: Mapping[str, Any] | None,
-    valuation: Mapping[str, Any] | None,
+    valuation: Mapping[str, Any] | None, price_risk: Mapping[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Facts the platform itself read or computed, labelled from ``F901``."""
     facts: list[dict[str, Any]] = []
@@ -724,6 +759,9 @@ def platform_facts(
                       "ebitda_margin_pct")) + "; company against the median: " + ", ".join(
             f"{k.replace('_', '/').upper()} {pct(vs.get(k))}" for k in vs) + ".",
             None, "valuation_medians")
+    risk_text = price_risk_statement(price_risk)
+    if risk_text:
+        add(risk_text, (price_risk or {}).get("source_url"), "price_risk")
     return facts
 
 
@@ -792,7 +830,10 @@ WRITERS: dict[str, str] = {
         "Write 'Risks and case against' in 3-6 sentences: the most material risk first, with "
         "its size where an item gives one, then how the others connect. Use a third party's "
         "statement about the economy or an industry only if you say, from a cited company "
-        "item, how it reaches this company."),
+        "item, how it reaches this company. When a share-price risk item is given, close "
+        "with one or two sentences on how far and how fast the shares have fallen in the "
+        "past (maximum drawdown, Value at Risk), said as past price behaviour, never as a "
+        "forecast."),
 }
 
 
@@ -817,7 +858,10 @@ def _pool(kind: str, report: Mapping[str, Any], findings: Mapping[str, dict[str,
         return [f for f in facts if f["kind"].startswith("valuation_")] + (
             [by_kind["subject"]] if "subject" in by_kind else [])
     labels = selection.get("catalysts" if kind == "catalysts" else "risks") or []
-    return [findings[x] for x in labels if x in findings]
+    picked = [findings[x] for x in labels if x in findings]
+    if kind == "risks" and "price_risk" in by_kind:
+        return [*picked, by_kind["price_risk"]]
+    return picked
 
 
 async def write_paragraph(
@@ -936,9 +980,30 @@ def deterministic_valuation(valuation: Mapping[str, Any] | None,
 
 # ── the block ──────────────────────────────────────────────────────────────── #
 
+async def price_risk_of(subject: Mapping[str, Any], *, steps: list[dict[str, Any]],
+                        loader: Any = None, today: date | None = None) -> dict[str, Any] | None:
+    """The historical price-risk block for the subject (ADR-134), or ``None``. Never raises."""
+    if not subject.get("ticker"):
+        return None
+    started = time.monotonic()
+    try:
+        if loader is None:
+            from app.services.report_market_data_service import price_risk_for as loader
+        risk = await loader(subject.get("ticker"), subject.get("exchange"), today=today)
+        out = risk.model_dump() if hasattr(risk, "model_dump") else dict(risk)
+    except Exception as exc:  # noqa: BLE001 - an additive measure never costs the brief
+        steps.append({"step": "price_risk", "status": f"failed: {type(exc).__name__}"})
+        return None
+    steps.append({"step": "price_risk", "status": "ok" if out.get("state") == "ok"
+                  else f"ok: unavailable ({out.get('reason')})",
+                  "seconds": round(time.monotonic() - started, 1),
+                  "windows": len(out.get("windows") or [])})
+    return out
+
+
 async def build_investor_brief(
     report: dict[str, Any], *, subject: Mapping[str, Any], cfg: Any, client: Any,
-    fetcher: Any = None, today: date | None = None,
+    fetcher: Any = None, today: date | None = None, price_risk_loader: Any = None,
 ) -> dict[str, Any] | None:
     """The ``investor_brief`` block for one professional report. Never raises; ``None``
     when every V3.23 flag is off."""
@@ -955,7 +1020,8 @@ async def build_investor_brief(
                              "built_at": datetime.now(timezone.utc).isoformat(),
                              "flags": flags, "state": "ready", "error": None, "profile": None,
                              "narratives": {k: None for k in WRITERS}, "competitors": None,
-                             "relative_valuation": None, "facts": [], "selection": None,
+                             "relative_valuation": None, "price_risk": None, "facts": [],
+                             "selection": None,
                              "steps": steps}
     try:
         await resolve_subject_cik(subject, cfg=cfg, fetcher=fetcher)
@@ -973,10 +1039,13 @@ async def build_investor_brief(
         if flags["relative_valuation"]:
             block["relative_valuation"] = await relative_valuation(
                 subject=subject, competitors=competitors, cfg=cfg, today=today, steps=steps)
+        block["price_risk"] = await price_risk_of(subject, steps=steps,
+                                                  loader=price_risk_loader, today=today)
         selection = select_items(report)
         block["selection"] = selection
         facts = platform_facts(profile=block["profile"], competitors=block["competitors"],
-                               valuation=block["relative_valuation"])
+                               valuation=block["relative_valuation"],
+                               price_risk=block["price_risk"])
         block["facts"] = [{"label": f["label"], "text": f["statement"],
                            "source_url": f["source_url"], "kind": f["kind"]} for f in facts]
         if flags["narrative"]:
@@ -1131,5 +1200,6 @@ __all__ = [
     "BLOCK_VERSION", "build_investor_brief", "competition_passage", "competitor_set",
     "is_building", "professional_of", "rebuild_brief_for_report", "screen_block",
     "figure_check", "item1_span", "platform_facts", "profile_from_submissions",
-    "relative_valuation", "select_items", "subject_of", "write_paragraph",
+    "price_risk_of", "price_risk_statement", "relative_valuation", "select_items",
+    "subject_of", "write_paragraph",
 ]

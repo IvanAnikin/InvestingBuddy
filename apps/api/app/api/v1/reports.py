@@ -103,7 +103,8 @@ async def get_report_market_data(
     report_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
 ) -> ReportMarketDataResponse:
-    """Chart data for the report's company: end-of-day closes and annual filed financials.
+    """Chart data for the report's company: end-of-day closes, annual filed financials and
+    historical price-risk measures (maximum drawdown, VaR, expected shortfall; ADR-134).
 
     V3.21 investor PDF export (admin/dev only, like every route here). Read-only;
     cached in-process 12 h per (ticker, exchange). A block that cannot be sourced is
@@ -125,4 +126,5 @@ async def get_report_market_data(
         retrieved_at=data["retrieved_at"],
         price=data["price"],
         financials=data["financials"],
+        risk=data.get("risk"),
     )

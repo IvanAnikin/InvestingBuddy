@@ -3,7 +3,7 @@
  *
  * Page 1: who the company is, the key figures, what the research found, the price.
  * Page 2: filed results, the competitive position and the relative valuation.
- * Then:   catalysts and risks as paragraphs, company-specific open questions, the
+ * Then:   share-price risk (maximum drawdown, VaR; ADR-134), catalysts and risks as paragraphs, company-specific open questions, the
  *         research state, one footnote pointing at the cited online report.
  *
  * No finding labels, finding metadata or raw source URLs are printed (P1, P2): the web
@@ -18,6 +18,7 @@ import { C, s } from "./theme";
 import { FinancialBars, PriceChart, ValuationScatter } from "./charts";
 import { day, pct } from "./format";
 import type { InvestorBrief, Kpi, ValuationTable } from "./investorBrief";
+import type { RiskTable } from "@/components/research/priceRisk";
 
 const CONTENT_W = 595.28 - 72;
 
@@ -136,6 +137,40 @@ function ValuationTableView({ table }: { table: ValuationTable }) {
         </Text>
       )}
       <Text style={[s.small, { marginTop: 3 }]}>{[...table.footnotes, table.caption].join(" ")}</Text>
+    </View>
+  );
+}
+
+/** Share-price risk (ADR-134): measure, a short gloss, then one column per window. */
+function RiskTableView({ table }: { table: RiskTable }) {
+  const first = 190;
+  const rest = (CONTENT_W - 20 - first) / table.columns.length;
+  const cell = (t: string, w: number, style: Style = {}) => (
+    <Text style={[{ width: w, fontSize: 6.8, textAlign: "right", paddingLeft: 4 }, style]}>{t}</Text>
+  );
+  return (
+    <View>
+      {table.reading ? <Text style={[s.body, { color: C.ink, lineHeight: 1.5, marginBottom: 6 }]}>{table.reading}</Text> : null}
+      <View style={{ flexDirection: "row", borderBottomColor: C.lineStrong, borderBottomWidth: 0.75, paddingBottom: 3 }}>
+        <Text style={{ width: first, fontSize: 6.3, color: C.ink3, fontWeight: 600 }}>Measure</Text>
+        {table.columns.map((c) => (
+          <Text key={c} style={{ width: rest, fontSize: 6.3, color: C.ink3, fontWeight: 600, textAlign: "right", paddingLeft: 4 }}>
+            {c}
+          </Text>
+        ))}
+      </View>
+      {table.rows.map((r, ri) => (
+        <View key={r.label} wrap={false} style={{ flexDirection: "row", paddingVertical: 2.2, borderTopColor: C.line, borderTopWidth: ri === 0 ? 0 : 0.4 }}>
+          <Text style={{ width: first, fontSize: 6.8, color: C.ink }}>
+            {r.label}
+            <Text style={{ fontSize: 5.8, color: C.ink3 }}>{`  ${r.hint}`}</Text>
+          </Text>
+          {r.cells.map((c, i) => (
+            <View key={i}>{cell(c, rest, { color: C.ink, fontWeight: r.label === "Maximum drawdown" || r.label.startsWith("VaR 95%, 1") ? 600 : 400 })}</View>
+          ))}
+        </View>
+      ))}
+      <Text style={[s.small, { marginTop: 4 }]}>{table.caption}</Text>
     </View>
   );
 }
@@ -292,6 +327,15 @@ export default function InvestorBriefPdf({ brief, generatedAt }: { brief: Invest
         ) : null}
 
         <ProseOrList title="Catalysts" text={brief.catalysts.text} items={brief.catalysts.items} dot={C.accent} empty="No forward-looking event was established." />
+        {brief.priceRisk.table ? (
+          <View style={[s.card, { marginTop: 6 }]} wrap={false}>
+            <Text style={[s.eyebrow, { color: C.ink2, marginBottom: 6 }]}>Share-price risk · maximum drawdown and value at risk</Text>
+            <RiskTableView table={brief.priceRisk.table} />
+          </View>
+        ) : brief.priceRisk.unavailable ? (
+          <Text style={[s.small, { marginTop: 6 }]}>{`Share-price risk: ${brief.priceRisk.unavailable}.`}</Text>
+        ) : null}
+
         <ProseOrList title="Risks and case against" text={brief.risks.text} items={brief.risks.items} dot={C.negative} empty="No adverse finding was recorded." />
 
         {brief.openQuestions.length > 0 && (

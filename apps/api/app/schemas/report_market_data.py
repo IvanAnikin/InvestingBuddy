@@ -84,10 +84,71 @@ class FinancialsBlock(BaseModel):
     rows: list[FinancialRow] = Field(default_factory=list)
 
 
+class DrawdownOut(BaseModel):
+    pct: float | None = Field(None, description="Largest peak-to-trough fall, percent (<= 0)")
+    peak_date: str | None = None
+    peak_close: float | None = None
+    trough_date: str | None = None
+    trough_close: float | None = None
+    recovery_date: str | None = None
+    days_peak_to_trough: int | None = None
+    days_to_recover: int | None = None
+    recovered: bool = False
+
+
+class DayMoveOut(BaseModel):
+    date: str
+    pct: float | None = None
+
+
+class RiskWindowOut(BaseModel):
+    """Historical risk measures over one window of the price series (ADR-134)."""
+
+    key: Literal["1y", "3y", "full"]
+    label: str
+    start_date: str
+    end_date: str
+    observations: int
+    total_return_pct: float | None = None
+    cagr_pct: float | None = None
+    volatility_pct: float | None = None
+    downside_deviation_pct: float | None = None
+    max_drawdown: DrawdownOut | None = None
+    current_drawdown_pct: float | None = None
+    #: Historical Value at Risk / expected shortfall, stated as a positive loss in percent.
+    var_95_1d_pct: float | None = None
+    var_99_1d_pct: float | None = None
+    es_95_1d_pct: float | None = None
+    es_99_1d_pct: float | None = None
+    var_95_10d_pct: float | None = None
+    worst_day: DayMoveOut | None = None
+    best_day: DayMoveOut | None = None
+    up_days_pct: float | None = None
+    calmar: float | None = None
+
+
+RiskReason = Literal["no_prices", "too_short"]
+
+
+class RiskBlock(BaseModel):
+    """Historical price-risk measures from the chart's closes (ADR-134). Not a forecast."""
+
+    state: BlockState
+    reason: RiskReason | None = None
+    currency: str | None = None
+    #: Same basis as the price block: "splits_and_dividends", "splits" or "none".
+    adjustment: PriceAdjustment = "none"
+    source: str | None = None
+    source_url: str | None = None
+    method: str = ""
+    windows: list[RiskWindowOut] = Field(default_factory=list)
+
+
 class ReportMarketDataResponse(BaseModel):
     report_id: uuid.UUID
     subject: MarketDataSubject
     retrieved_at: datetime
     price: PriceBlock
     financials: FinancialsBlock
+    risk: RiskBlock | None = None
     disclaimer: str = MARKET_DATA_DISCLAIMER

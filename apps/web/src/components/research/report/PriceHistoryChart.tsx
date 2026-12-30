@@ -4,13 +4,15 @@
  * The share price over a period the reader picks: all loaded history, the last year,
  * three months or a week (ADR-131). End-of-day closes as the API returned them, drawn
  * as they are — nothing interpolated or projected. A period the loaded history does not
- * reach back to is not offered. Hovering a point shows its date and close.
+ * reach back to is not offered. Hovering a point shows its date and close. Below the
+ * chart, the historical risk measures over the same closes (ADR-134).
  */
 
 import { useEffect, useMemo, useState, type PointerEvent } from "react";
 import Surface from "@/components/product/Surface";
 import { loadReportMarketData } from "@/lib/api";
-import type { ReportMarketDataPrice } from "@/types/api";
+import type { ReportMarketDataPrice, ReportMarketDataRisk } from "@/types/api";
+import PriceRiskTable from "@/components/research/report/PriceRiskTable";
 import { compact, day, niceTicks, labelIndexes, price as priceText, pct } from "@/components/pdf/format";
 import {
   PERIODS,
@@ -135,13 +137,18 @@ function Chart({ points, period, currency }: { points: PricePoint[]; period: Per
 
 export default function PriceHistoryChart({ reportId }: { reportId: string }) {
   const [price, setPrice] = useState<ReportMarketDataPrice | null>(null);
+  const [risk, setRisk] = useState<ReportMarketDataRisk | null | undefined>(undefined);
   const [failed, setFailed] = useState(false);
   const [period, setPeriod] = useState<PeriodKey | null>(null);
 
   useEffect(() => {
     let live = true;
     loadReportMarketData(reportId)
-      .then((d) => live && setPrice(d.price))
+      .then((d) => {
+        if (!live) return;
+        setPrice(d.price);
+        setRisk(d.risk ?? null);
+      })
       .catch(() => live && setFailed(true));
     return () => {
       live = false;
@@ -216,6 +223,10 @@ export default function PriceHistoryChart({ reportId }: { reportId: string }) {
           {price.source ?? "end-of-day prices"} · history loaded {day(all[0].d)} – {day(all[all.length - 1].d)}.
           Past prices only; nothing here is a forecast.
         </p>
+        <h3 className="mb-3 mt-6 text-base font-semibold tracking-tight text-[color:var(--ib-ink)]" id="price-risk">
+          Share-price risk
+        </h3>
+        <PriceRiskTable risk={risk} currency={currency} />
       </>
     );
   }

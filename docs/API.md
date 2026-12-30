@@ -1435,6 +1435,24 @@ Response `200 OK`:
   `unknown_symbol` (EODHD 404), `rate_limited` (EODHD 429, the request quota is used up;
   not cached), `auth_failed` (EODHD 401/403), `fetch_failed`, `no_prices` (no positive
   close returned), `no_ticker`.
+- **risk** (V3.24, ADR-134; absent from older responses) — historical share-price risk
+  computed by `app.services.price_risk` from the **price** block's daily closes (same
+  adjustment basis, same `source`). `state` `ok` with `windows`, or `unavailable` with
+  `reason` `no_prices` (no price series) / `too_short` (fewer than 60 daily returns in every
+  window). Windows: `1y` (last 365 days), `3y`, `full` (all loaded history); a window is
+  given only when the history reaches back to its start (7 days' slack), and `full` is
+  left out when it starts on the same day as a shorter one. Per window: `start_date`,
+  `end_date`, `observations` (daily returns), `max_drawdown` {`pct` (≤ 0), `peak_date`,
+  `peak_close`, `trough_date`, `trough_close`, `recovery_date` (first close ≥ the peak, or
+  `null`), `days_peak_to_trough`, `days_to_recover`, `recovered`}, `current_drawdown_pct`,
+  `var_95_1d_pct`, `var_99_1d_pct` (historical VaR: the 5th / 1st percentile of daily simple
+  returns, linear interpolation, as a positive loss), `es_95_1d_pct`, `es_99_1d_pct`
+  (expected shortfall: mean of the returns at or below that percentile, positive),
+  `var_95_10d_pct` (5th percentile of overlapping 10-day returns), `volatility_pct` (sample
+  σ × √252), `downside_deviation_pct` (RMS of negative returns × √252), `worst_day` /
+  `best_day` {`date`, `pct`}, `up_days_pct`, `total_return_pct`, `cagr_pct` (window ≥ 1
+  year only), `calmar` (CAGR ÷ |max drawdown|, with CAGR only). All 2 dp. No risk-free
+  rate is assumed (no Sharpe ratio). Past prices only, not a forecast.
 - **financials** — US filers only. CIK via `SecEdgarFundamentalsProvider.resolve_cik`
   (non-US venues refused before any network call); SEC `companyconcept` JSON from
   `data.sec.gov` through `safe_fetch_document` (allowlisted host, IP-checked). Revenue

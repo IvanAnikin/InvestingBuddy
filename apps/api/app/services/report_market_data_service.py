@@ -11,6 +11,9 @@ Two read-only blocks, fetched concurrently and cached in-process for 12 hours pe
   without it and stripped of any credential. With ``MASSIVE_API_KEY`` set, a US
   listing's chart uses Massive's split-adjusted daily closes instead when they reach
   further back (two years on the free plan; ADR-132).
+* ``risk`` — historical price-risk measures (maximum drawdown, VaR, expected shortfall,
+  volatility …) computed from the ``price`` closes by ``app.services.price_risk``
+  (ADR-134). Past prices only, not a forecast.
 * ``financials`` — the issuer's own SEC XBRL 10-K facts (US filers only): revenue,
   net income and operating income per fiscal year, as filed, in USD units.
 
@@ -47,7 +50,10 @@ from app.schemas.report_market_data import (
     MarketDataSubject,
     PriceBlock,
     PricePointOut,
+    RiskBlock,
+    RiskWindowOut,
 )
+from app.services import price_risk
 from app.services.discovery.directories import (
     _REVENUE_CONCEPTS,
     SEC_DATA_HOST,
@@ -340,6 +346,35 @@ async def _bounded_financials(
         return None, FinancialsBlock(state="unavailable", reason="fetch_failed")
 
 
+def risk_block(price: PriceBlock) -> RiskBlock:
+    """Historical risk measures over the price block's closes (ADR-134)."""
+    base: dict[str, Any] = {"currency": price.currency, "adjustment": price.adjustment,
+            "source": price.source, "source_url": price.source_url,
+            "method": price_risk.METHOD}
+    if price.state != "ok" or len(price.points) < 2:
+        return RiskBlock(state="unavailable", reason="no_prices", **base)
+    windows = price_risk.risk_windows([(p.d, p.c) for p in price.points])
+    if not windows:
+        return RiskBlock(state="unavailable", reason="too_short", **base)
+    return RiskBlock(state="ok", windows=[RiskWindowOut(**w) for w in windows], **base)
+
+
+async def price_risk_for(ticker: str | None, exchange: str | None, *,
+                         today: date | None = None) -> RiskBlock:
+    """The risk block alone, for the research pipeline: the cached market data when there
+    is some, otherwise the price series only (no SEC reads). Never raises."""
+    if not ticker:
+        return RiskBlock(state="unavailable", reason="no_prices", method=price_risk.METHOD)
+    hit = _CACHE.get(_cache_key(ticker, exchange))
+    if hit is not None and time.monotonic() - hit[0] < CACHE_TTL_SECONDS:
+        return hit[1].get("risk") or risk_block(hit[1]["price"])
+    try:
+        price = await _price_block(ticker, exchange, today or datetime.now(timezone.utc).date())
+    except Exception:  # noqa: BLE001 - an unreadable series is an absent one
+        return RiskBlock(state="unavailable", reason="no_prices", method=price_risk.METHOD)
+    return risk_block(price)
+
+
 def _cache_key(ticker: str, exchange: str | None) -> tuple[str, str]:
     return ticker.strip().upper(), normalize_exchange(exchange)
 
@@ -347,12 +382,14 @@ def _cache_key(ticker: str, exchange: str | None) -> tuple[str, str]:
 async def market_data_for(
     ticker: str | None, exchange: str | None, *, today: date | None = None
 ) -> dict[str, Any]:
-    """``{"retrieved_at", "cik", "price", "financials"}`` for one listing (cached 12 h)."""
+    """``{"retrieved_at", "cik", "price", "financials", "risk"}`` for one listing (cached 12 h)."""
     if not ticker:
         return {
             "retrieved_at": datetime.now(timezone.utc), "cik": None,
             "price": _price_unavailable("no_ticker", price_quote_currency_for_exchange(exchange)),
             "financials": FinancialsBlock(state="unavailable", reason="no_ticker"),
+            "risk": RiskBlock(state="unavailable", reason="no_prices",
+                              method=price_risk.METHOD),
         }
     key = _cache_key(ticker, exchange)
     started = time.monotonic()
@@ -367,7 +404,7 @@ async def market_data_for(
     price, (cik, financials) = await asyncio.gather(
         _price_block(ticker, exchange, now), _bounded_financials(ticker, exchange))
     payload = {"retrieved_at": datetime.now(timezone.utc), "cik": cik,
-               "price": price, "financials": financials}
+               "price": price, "financials": financials, "risk": risk_block(price)}
     # A transient failure is not cached: the next download retries it.
     if not {"fetch_failed", "rate_limited"} & {price.reason, financials.reason}:
         if len(_CACHE) >= _CACHE_MAX_ENTRIES:

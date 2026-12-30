@@ -32,6 +32,7 @@ import {
 import { clip, compact, DASH, day, growthPct, money, pct, price } from "./format";
 import type { FinancialBar, PricePoint } from "./charts";
 import { changePct, closeWords, periodAvailable, periodPoints, thin } from "@/components/research/pricePeriods";
+import { buildRiskTable, riskAvailable, riskUnavailableWords, type RiskTable } from "@/components/research/priceRisk";
 
 export { stripLabels };
 
@@ -74,6 +75,8 @@ export type InvestorBrief = {
     unavailable: string | null;
   };
   financials: { rows: FinancialBar[]; caption: string; unavailable: string | null };
+  /** Historical share-price risk (ADR-134); table null with a reason when not measured. */
+  priceRisk: { table: RiskTable | null; unavailable: string | null };
   company: string | null;
   summary: string | null;
   /** The newest quarter against a year earlier, as filed; null when not read. */
@@ -596,6 +599,9 @@ export function buildInvestorBrief(
     kpis: buildKpis(research, block, market),
     price: pricePart,
     financials: finPart,
+    priceRisk: riskAvailable(market?.risk)
+      ? { table: buildRiskTable(market!.risk!, p?.currency ?? null), unavailable: null }
+      : { table: null, unavailable: market ? riskUnavailableWords(market.risk) : "market data could not be loaded" },
     company: block?.narratives.company?.text ?? null,
     summary,
     latestPeriod: (() => {
