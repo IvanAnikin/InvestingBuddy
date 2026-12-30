@@ -2099,6 +2099,52 @@ export interface ReportMarketDataFinancialRow {
   source_urls?: string[];
 }
 
+// V3.24 (ADR-134): historical price-risk measures over the same closes. Losses (VaR,
+// expected shortfall) are positive percentages; drawdowns are negative. Not a forecast.
+export interface ReportMarketDataRiskWindow {
+  key: "1y" | "3y" | "full" | string;
+  label: string;
+  start_date: string;
+  end_date: string;
+  observations: number;
+  total_return_pct: number | null;
+  cagr_pct: number | null;
+  volatility_pct: number | null;
+  downside_deviation_pct: number | null;
+  max_drawdown: {
+    pct: number | null;
+    peak_date: string | null;
+    peak_close: number | null;
+    trough_date: string | null;
+    trough_close: number | null;
+    recovery_date: string | null;
+    days_peak_to_trough: number | null;
+    days_to_recover: number | null;
+    recovered: boolean;
+  } | null;
+  current_drawdown_pct: number | null;
+  var_95_1d_pct: number | null;
+  var_99_1d_pct: number | null;
+  es_95_1d_pct: number | null;
+  es_99_1d_pct: number | null;
+  var_95_10d_pct: number | null;
+  worst_day: { date: string; pct: number | null } | null;
+  best_day: { date: string; pct: number | null } | null;
+  up_days_pct: number | null;
+  calmar: number | null;
+}
+
+export interface ReportMarketDataRisk {
+  state: "ok" | "unavailable" | string;
+  reason?: "no_prices" | "too_short" | string | null;
+  currency?: string | null;
+  adjustment?: string | null;
+  source?: string | null;
+  source_url?: string | null;
+  method?: string | null;
+  windows: ReportMarketDataRiskWindow[];
+}
+
 export interface ReportMarketData {
   report_id: string;
   subject: { name?: string | null; ticker?: string | null; exchange?: string | null; cik?: string | null };
@@ -2112,5 +2158,7 @@ export interface ReportMarketData {
     source_tier?: string | null;
     rows: ReportMarketDataFinancialRow[];
   };
+  /** Absent from an older API; null-safe everywhere. */
+  risk?: ReportMarketDataRisk | null;
   disclaimer?: string | null;
 }

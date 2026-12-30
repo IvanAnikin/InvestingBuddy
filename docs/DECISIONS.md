@@ -11512,3 +11512,24 @@ The run gave CVRx USD 21m at a close of USD 0.7478 on 2026-12-01. The issuer's o
 ### Consequences
 - **Per report:** about 7–12 short model calls, two SEC reads per competitor, and one price read per competitor per day.
 - **EODHD's free plan** (about 20 calls a day) is shared with discovery. Set `MASSIVE_API_KEY` before enabling the flags on staging.
+
+## ADR-134: Share-Price Risk — Maximum Drawdown, Value at Risk, Expected Shortfall
+
+**Date:** 2026-12-30 · **Status:** Accepted (V3.24), owner request of 2026-12-30 ("přidat do reportu a do analýzy Maximum drawdown a value at risk a případně další obdobné").
+**Trigger:** the report page and the investor PDF showed the price path but no measure of how far and how fast the shares had fallen; the brief's risks paragraph had no market-risk figure.
+
+### Decision
+1. **One pure module, `app/services/price_risk.py`.** From the chart's daily closes (EODHD adjusted closes, or Massive split-adjusted closes, ADR-132): maximum drawdown with peak, trough and recovery; current drawdown; historical 1-day VaR 95 % / 99 %; expected shortfall 95 % / 99 %; 10-day VaR 95 % from overlapping 10-day returns; annualised volatility and semi-deviation; worst / best day; share of up days; total return, CAGR and Calmar ratio (a year or more only).
+2. **Historical, not parametric.** VaR and expected shortfall are empirical percentiles (linear interpolation), so a fat left tail is shown as it was. No √t scaling, no normal assumption, no risk-free rate (so no Sharpe ratio).
+3. **Windows** — last 12 months, last 3 years, all loaded history — each only when the loaded history reaches back to its start, and each needs at least 60 daily returns. On the EODHD free plan this is one year; with Massive two.
+4. **Where it shows.**
+   - `GET /reports/{id}/market-data` gains a `risk` block (cached with the rest for 12 h).
+   - The report page shows a "Share-price risk" table under the price chart, with one plain sentence ("on 1 trading day in 20 the fall was X % or more — on 10,000 USD held, a loss of at least Y").
+   - The investor PDF prints the same table before "Risks and case against".
+   - The investor brief (ADR-133) stores `price_risk` and adds a platform fact (kind `price_risk`, label from F901) to the risks paragraph's pool, so the writer may cite the drawdown and VaR; the figure check applies as for every fact.
+5. **No flag, no migration.** The block is descriptive and computed from data already fetched; the brief step runs only when the brief itself is built.
+
+### Not changed
+- No beta or correlation against an index: that needs a second price series per report and the free EODHD quota is small. A follow-up when Massive is keyed.
+- Nothing is a forecast or a rating; the safety screen runs over the fact as over every other.
+
