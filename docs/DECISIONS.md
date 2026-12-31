@@ -11533,3 +11533,7 @@ The run gave CVRx USD 21m at a close of USD 0.7478 on 2026-12-01. The issuer's o
 - No beta or correlation against an index: that needs a second price series per report and the free EODHD quota is small. A follow-up when Massive is keyed.
 - Nothing is a forecast or a rating; the safety screen runs over the fact as over every other.
 
+### V3.24.1 (2026-12-31)
+- A brief sentence that cites the price-risk fact may restate the measures but not grade them ("significant", "high volatility", "large") or project them ("potential for losses"); it is refused as `price_risk_judged_or_projected` (`investor_brief.price_risk_judgement`). Found on the SERV report of 2026-12-31.
+- The risk table prints a plain hyphen-minus like every other figure, and no "√" (the PDF font has no such glyph).
+

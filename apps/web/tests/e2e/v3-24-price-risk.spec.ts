@@ -87,7 +87,10 @@ test.describe("Share-price risk", () => {
     await expect(risk).toContainText("Maximum drawdown");
     await expect(risk).toContainText("-41.37%");
     await expect(risk).toContainText("VaR 95%, 1 day");
-    await expect(risk).toContainText("−4.62%");
+    await expect(risk).toContainText("-4.62%");
+    // One minus sign throughout; no glyph the PDF font lacks.
+    await expect(risk).not.toContainText("−");
+    await expect(risk).not.toContainText("√");
     await expect(risk).toContainText("Expected shortfall 99%, 1 day");
     await expect(risk).toContainText("not regained");
     await expect(risk).toContainText("All loaded history");
