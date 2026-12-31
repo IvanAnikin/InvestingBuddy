@@ -240,3 +240,40 @@ def test_market_data_payload_carries_the_risk_block(monkeypatch) -> None:
     assert got["risk"].state == "ok" and got["risk"].windows[0].key in ("1y", "full")
     assert asyncio.run(svc.market_data_for(None, None))["risk"].state == "unavailable"
     svc.reset_cache()
+
+
+def test_a_price_risk_sentence_may_restate_but_not_grade_or_project() -> None:
+    facts = ib.platform_facts(profile=None, competitors=None, valuation=None,
+                              price_risk=_risk_dump())
+    by_label = {f["label"]: f for f in facts}
+    lab = facts[0]["label"]
+    ok = (f"The shares fell 30.00% from their high and had not regained it [{lab}].")
+    assert not ib.price_risk_judgement(ok, by_label)
+    for bad in (
+        f"Share-price risk is significant, with a maximum drawdown of 30.00% [{lab}].",
+        f"The shares show high share-price volatility of 30.00% [{lab}].",
+        f"A drawdown of 30.00%, indicating potential for large losses [{lab}].",
+        f"The 30.00% fall shows the stock is volatile [{lab}].",
+    ):
+        assert ib.price_risk_judgement(bad, by_label), bad
+    # A sentence that does not cite the price-risk fact is left to the general rules.
+    assert not ib.price_risk_judgement("Revenue growth is significant [F1].",
+                                       {"F1": {"kind": "subject", "statement": "x"}})
+
+
+def test_the_risks_paragraph_drops_a_graded_price_risk_sentence() -> None:
+    from tests.test_v3_23_investor_brief import StubClient
+
+    facts = ib.platform_facts(profile=None, competitors=None, valuation=None,
+                              price_risk=_risk_dump())
+    lab = facts[0]["label"]
+    client = StubClient({"sentences": [
+        f"Over the window the shares fell 30.00% from their high [{lab}].",
+        f"The shares had not regained that high by the end of the window [{lab}].",
+        f"Share-price risk is significant, with potential for large losses [{lab}].",
+    ]}, {"sentences": []})
+    out = asyncio.run(ib.write_paragraph("risks", facts, client=client,
+                                         subject={"name": "X", "ticker": "X"}, steps=[]))
+    assert out is not None and len(out["sentences"]) == 2
+    assert "significant" not in out["text"]
+    assert {r["reason"] for r in out["refused"]} == {"price_risk_judged_or_projected"}

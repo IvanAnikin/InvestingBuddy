@@ -21,7 +21,8 @@ export type RiskTable = {
 
 const EXAMPLE = 10_000;
 
-const loss = (v: number | null | undefined) => (v === null || v === undefined ? DASH : `−${Math.abs(v).toFixed(2)}%`);
+// A plain hyphen-minus, as every other figure in the report and the PDF prints it.
+const loss = (v: number | null | undefined) => (v === null || v === undefined ? DASH : `-${Math.abs(v).toFixed(2)}%`);
 const signed = (v: number | null | undefined) => pct(v, 2);
 const plain = (v: number | null | undefined) => pct(v, 2, false);
 
@@ -75,7 +76,7 @@ export function buildRiskTable(risk: ReportMarketDataRisk, currency?: string | n
     row("Expected shortfall 95%, 1 day", "Average loss on the worst 5% of days", (w) => loss(w.es_95_1d_pct)),
     row("Expected shortfall 99%, 1 day", "Average loss on the worst 1% of days", (w) => loss(w.es_99_1d_pct)),
     row("VaR 95%, 10 days", "Ten-day loss exceeded 1 time in 20", (w) => loss(w.var_95_10d_pct)),
-    row("Volatility (annualised)", "Standard deviation of daily returns × √252", (w) => plain(w.volatility_pct)),
+    row("Volatility (annualised)", "Daily standard deviation, annualised over 252 trading days", (w) => plain(w.volatility_pct)),
     row("Semi-deviation (annualised)", "Volatility of the down days only (target 0)", (w) => plain(w.downside_deviation_pct)),
     row("Worst day", "Largest one-day fall", (w) => dayMove(w.worst_day)),
     row("Best day", "Largest one-day rise", (w) => dayMove(w.best_day)),

@@ -765,6 +765,28 @@ def platform_facts(
     return facts
 
 
+#: ADR-134: a sentence resting on the share-price risk fact restates the measures; it
+#: does not grade them ("significant", "high volatility") or turn them into a forecast
+#: ("potential for large losses"). The figures are the reader's to weigh.
+_RISK_JUDGEMENT_RE = re.compile(
+    r"\b(?:significant(?:ly)?|substantial(?:ly)?|considerabl[ey]|severe(?:ly)?|extreme(?:ly)?|"
+    r"elevated|heightened|large|huge|massive|steep(?:ly)?|sharp(?:ly)?|"
+    r"dramatic(?:ally)?|notabl[ey]|material(?:ly)?|risky|volatile)\b"
+    r"|\b(?:high(?:ly)?|low)\s+(?:share[- ]price\s+)?(?:volatil\w*|risk\w*)\b"
+    r"|\b(?:potential|likely|may|might|could|will|expected)\s+(?:\w+\s+){0,3}?"
+    r"(?:loss(?:es)?|fall\w*|drop\w*|declin\w*)\b",
+    re.IGNORECASE)
+
+
+def price_risk_judgement(sentence: str, by_label: Mapping[str, Mapping[str, Any]]) -> bool:
+    """True when ``sentence`` cites the share-price risk fact and grades or projects it."""
+    from app.services.pipeline import professional_research as pr
+
+    cites_risk = any((by_label.get(lab) or {}).get("kind") == "price_risk"
+                     for lab in pr._labels_in(sentence))  # noqa: SLF001
+    return cites_risk and bool(_RISK_JUDGEMENT_RE.search(pr._strip_labels(sentence)))  # noqa: SLF001
+
+
 def _parse_number(token: str) -> float | None:
     try:
         return float(token.replace(",", ""))
@@ -831,9 +853,10 @@ WRITERS: dict[str, str] = {
         "its size where an item gives one, then how the others connect. Use a third party's "
         "statement about the economy or an industry only if you say, from a cited company "
         "item, how it reaches this company. When a share-price risk item is given, close "
-        "with one or two sentences on how far and how fast the shares have fallen in the "
-        "past (maximum drawdown, Value at Risk), said as past price behaviour, never as a "
-        "forecast."),
+        "with one or two sentences restating how far and how fast the shares have fallen in "
+        "the past (maximum drawdown, Value at Risk) with their dates, as past price "
+        "behaviour: never grade them ('significant', 'high', 'large') and never project "
+        "them ('potential for losses')."),
 }
 
 
@@ -889,6 +912,8 @@ async def write_paragraph(
         for sentence in split_sentences(text):
             ok, reason = pr.validate_sentence(sentence, by_label, dict(subject),
                                               figure_check=figure_check)
+            if ok and price_risk_judgement(sentence, by_label):
+                ok, reason = False, "price_risk_judged_or_projected"
             if ok:
                 kept.append({"text": sentence, "labels": pr._labels_in(sentence)})  # noqa: SLF001
             else:
@@ -904,7 +929,7 @@ async def write_paragraph(
                 for sentence in split_sentences(str(text)):
                     ok, _reason = pr.validate_sentence(sentence, by_label, dict(subject),
                                                        figure_check=figure_check)
-                    if ok:
+                    if ok and not price_risk_judgement(sentence, by_label):
                         kept.append({"text": sentence,
                                      "labels": pr._labels_in(sentence)})  # noqa: SLF001
         except Exception:  # noqa: BLE001
@@ -1200,6 +1225,7 @@ __all__ = [
     "BLOCK_VERSION", "build_investor_brief", "competition_passage", "competitor_set",
     "is_building", "professional_of", "rebuild_brief_for_report", "screen_block",
     "figure_check", "item1_span", "platform_facts", "profile_from_submissions",
-    "price_risk_of", "price_risk_statement", "relative_valuation", "select_items",
+    "price_risk_judgement", "price_risk_of", "price_risk_statement", "relative_valuation",
+    "select_items",
     "subject_of", "write_paragraph",
 ]
